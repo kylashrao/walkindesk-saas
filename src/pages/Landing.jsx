@@ -25,6 +25,20 @@ const privacy = [
   { title: 'Private resume storage', description: 'Authorized team members open resumes using links that expire after 60 seconds.' },
 ]
 
+const industries = [
+  { title: 'Retail & Hospitality', description: 'Staff stores, restaurants, and hotels during seasonal hiring drives.' },
+  { title: 'Warehousing & Logistics', description: 'Check in candidates for fulfillment, warehouse, and delivery roles.' },
+  { title: 'Healthcare & Clinics', description: 'Organize open interviews for clinical and front-desk roles.' },
+  { title: 'Local Agencies & SMBs', description: 'Keep arrivals moving at local job fairs and small business hiring events.' },
+]
+
+const footerLinks = [
+  { to: '/privacy', label: 'Privacy Policy' },
+  { to: '/terms', label: 'Terms of Service' },
+  { to: '/login', label: 'HR Login' },
+  { to: '/dashboard', label: 'HR Dashboard' },
+]
+
 export default function Landing() {
   return (
     <div className="bg-white text-slate-950 dark:bg-slate-950 dark:text-white">
@@ -45,10 +59,10 @@ export default function Landing() {
           <div className="mx-auto grid max-w-6xl items-center gap-10 px-5 py-14 sm:px-8 sm:py-20 lg:grid-cols-[1.15fr_1fr] lg:gap-14">
             <div>
               <h1 className="max-w-2xl text-4xl font-bold leading-[1.08] tracking-tight sm:text-5xl lg:text-6xl">
-                Run walk-in interviews from one live queue.
+                Walk-In Interviews, Open Interviews &amp; Hiring Events
               </h1>
               <p className="mt-5 max-w-xl text-lg leading-relaxed text-slate-300">
-                WalkInDesk gives small and midsize hiring teams QR check-in at the door and a shared dashboard from arrival to selection.
+                Run walk-in interviews, open interviews, and hiring events with QR check-in and one live queue. Manage arrivals and interviews for stores, restaurants, warehouses, clinics, and local businesses from a shared HR dashboard.
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
                 <Link to="/login" className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-blue-200 px-4 py-3 text-sm font-bold text-slate-950 hover:bg-blue-100 focus-visible:outline-white">
@@ -79,6 +93,20 @@ export default function Landing() {
           </div>
         </section>
 
+        <section className="border-b border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900">
+          <div className="mx-auto max-w-6xl px-5 py-10 sm:px-8">
+            <h2 className="text-2xl font-bold tracking-tight">Built for High-Traffic Hiring Teams</h2>
+            <ul className="mt-6 grid gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-4">
+              {industries.map(({ title, description }) => (
+                <li key={title} className="border-l-2 border-blue-700 pl-4 dark:border-blue-300">
+                  <h3 className="font-semibold">{title}</h3>
+                  <p className="mt-1 text-sm leading-relaxed text-slate-700 dark:text-slate-300">{description}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+
         <div className="mx-auto grid max-w-6xl gap-8 px-5 py-12 sm:px-8 sm:py-16 lg:grid-cols-2">
           <section className="rounded-2xl border border-slate-200 bg-slate-50 p-6 dark:border-slate-700 dark:bg-slate-900 sm:p-8">
             <LayoutList className="mb-4 size-6 text-blue-800 dark:text-blue-200" aria-hidden="true" />
@@ -104,6 +132,22 @@ export default function Landing() {
           </section>
         </div>
       </main>
+      <footer className="border-t border-slate-200 dark:border-slate-800">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-8 gap-y-3 px-5 py-5 sm:px-8">
+          <p className="font-semibold">WalkInDesk</p>
+          <nav aria-label="Footer">
+            <ul className="flex flex-wrap gap-x-6 gap-y-1">
+              {footerLinks.map(({ to, label }) => (
+                <li key={to}>
+                  <Link to={to} className="inline-flex min-h-11 items-center rounded-sm text-sm font-medium text-slate-700 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 dark:text-slate-200 dark:focus-visible:outline-blue-200">
+                    {label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        </div>
+      </footer>
     </div>
   )
 }
