@@ -1,0 +1,232 @@
+import { useEffect, useRef, useState } from 'react'
+import { useParams } from 'react-router-dom'
+import { publicSupabase } from '../lib/supabase'
+
+const companyColumns = 'id, name, slug, logo_url, city, is_active'
+const jobColumns = 'id, title, slug, department, location, is_active'
+const maxResumeSize = 5_000_000
+const resumeTypes = {
+  pdf: 'application/pdf',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+}
+
+function TokenConfirmation({ company, confirmation }) {
+  const heading = useRef(null)
+  useEffect(() => heading.current?.focus(), [])
+
+  return (
+    <section className="form-panel text-center">
+      <h1 ref={heading} tabIndex={-1} className="text-2xl font-bold">You’re checked in</h1>
+      <p className="mt-2">Show this token to the hiring team when you arrive.</p>
+      <p className="my-6 rounded-xl bg-blue-100 p-4 font-mono text-2xl font-bold text-blue-950 sm:text-4xl">
+        {confirmation.token}
+      </p>
+      <dl className="grid gap-3">
+        <div><dt className="text-sm">Company</dt><dd className="font-semibold">{company.name}</dd></div>
+        <div><dt className="text-sm">Applied for</dt><dd className="font-semibold">{confirmation.role}</dd></div>
+        <div>
+          <dt className="text-sm">Arrival time</dt>
+          <dd><time dateTime={confirmation.arrival}>{new Date(confirmation.arrival).toLocaleString()}</time></dd>
+        </div>
+      </dl>
+    </section>
+  )
+}
+
+function ApplicationForm({ company, jobs, jobSlug }) {
+  const initialJob = jobs.find((job) => job.slug === jobSlug)
+  const [jobId, setJobId] = useState(initialJob?.id ?? '')
+  const [confirmation, setConfirmation] = useState(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const submitting = useRef(false)
+  const uploadedResume = useRef(null)
+
+  async function submit(event) {
+    event.preventDefault()
+    if (submitting.current) return
+    const fields = new FormData(event.currentTarget)
+    const fullName = fields.get('full_name').trim()
+    const phone = fields.get('phone').trim()
+    const email = fields.get('email').trim().toLowerCase()
+    const consent = fields.has('consent_accepted')
+    const resume = fields.get('resume')
+    const extension = resume.name.match(/\.(pdf|docx?)$/i)?.[1].toLowerCase()
+
+    setError('')
+    if (!fullName || !/\d/.test(phone) || !email || !consent) {
+      setError('Enter your name, phone, and email, and confirm your consent.')
+      return
+    }
+    if (resume.name && (!Object.hasOwn(resumeTypes, extension) || resume.size > maxResumeSize || resume.size === 0)) {
+      setError('Choose a PDF, DOC, or DOCX resume between 1 byte and 5 MB.')
+      return
+    }
+
+    submitting.current = true
+    setBusy(true)
+
+    try {
+      if (resume.name && !uploadedResume.current) {
+        const safeFileName = resume.name.replace(/[^a-zA-Z0-9._-]/g, '-').slice(-150)
+        const path = `walkins/${company.id}/${Date.now()}-${safeFileName}`
+        const { error } = await publicSupabase.storage.from('resumes')
+          .upload(path, resume, { contentType: resumeTypes[extension] })
+        if (error) throw new Error('Could not upload your resume. Try again or remove the file to continue.')
+        uploadedResume.current = path
+      }
+
+      const number = (field) => fields.get(field) === '' ? null : Number(fields.get(field))
+      const arrival = new Date().toISOString()
+      const candidate = {
+        company_id: company.id,
+        job_opening_id: jobId || null,
+        full_name: fullName,
+        phone,
+        email,
+        total_experience_yrs: number('total_experience_yrs'),
+        current_ctc: number('current_ctc'),
+        expected_ctc: number('expected_ctc'),
+        notice_period_days: number('notice_period_days'),
+        skills: fields.get('skills').split(',').map((skill) => skill.trim()).filter(Boolean),
+        resume_path: resume.name ? uploadedResume.current : null,
+        consent_accepted: consent,
+        consent_timestamp: arrival,
+      }
+
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const token = `WI-${Math.floor(10_000_000 + Math.random() * 90_000_000)}`
+        const { error } = await publicSupabase.from('candidates').insert({ ...candidate, token_code: token })
+        if (!error) {
+          setConfirmation({
+            token,
+            arrival,
+            role: jobs.find((job) => job.id === jobId)?.title ?? 'General Walk-In',
+          })
+          return
+        }
+        if (error.code === '23505' && /candidates_daily_(email|phone)_key/.test(error.message)) {
+          throw new Error('You may already be checked in today. Ask the hiring team for help finding your token.')
+        }
+        if (error.code !== '23505' || !error.message.includes('candidates_token_code_key')) {
+          throw new Error('Could not check you in. Try again or ask the hiring team for help.')
+        }
+      }
+      throw new Error('Could not assign a token. Please try again.')
+    } catch (error) {
+      setError(error.message)
+    } finally {
+      submitting.current = false
+      setBusy(false)
+    }
+  }
+
+  if (confirmation) return <TokenConfirmation company={company} confirmation={confirmation} />
+
+  return (
+    <section className="form-panel">
+      <header className="mb-6 flex items-center gap-4">
+        {company.logo_url && <img className="size-12 rounded-md object-contain" src={company.logo_url} alt="" />}
+        <div>
+          <p className="font-semibold">{company.name}{company.city && ` · ${company.city}`}</p>
+          <h1 className="mt-1 text-2xl font-bold sm:text-3xl">Walk-in check-in</h1>
+        </div>
+      </header>
+      {jobSlug && !initialJob && (
+        <p className="mb-5" role="status">This opening is no longer available. You can still check in for a general walk-in{jobs.length > 0 && ' or choose an available role'}.</p>
+      )}
+      <form onSubmit={submit}>
+        <fieldset disabled={busy} className="grid min-w-0 gap-4">
+          <label>Full name<input name="full_name" autoComplete="name" required /></label>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label>Phone<input name="phone" type="tel" autoComplete="tel" required /></label>
+            <label>Email<input name="email" type="email" autoComplete="email" required /></label>
+          </div>
+          {jobs.length > 0 && (
+            <label>Job opening
+              <select name="job_opening_id" value={jobId} onChange={(event) => setJobId(event.target.value)}>
+                <option value="">General Walk-In</option>
+                {jobs.map((job) => <option key={job.id} value={job.id}>{[job.title, job.location].filter(Boolean).join(' · ')}</option>)}
+              </select>
+            </label>
+          )}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label>Total experience (years)<input name="total_experience_yrs" type="number" min="0" step="any" inputMode="decimal" /></label>
+            <label>Notice period (days)<input name="notice_period_days" type="number" min="0" step="1" inputMode="numeric" /></label>
+            <label>Current CTC<input name="current_ctc" type="number" min="0" step="any" inputMode="decimal" /></label>
+            <label>Expected CTC<input name="expected_ctc" type="number" min="0" step="any" inputMode="decimal" /></label>
+          </div>
+          <label>Skills (comma-separated)<input name="skills" /></label>
+          <label>Resume (optional)
+            <input name="resume" type="file" accept=".pdf,.doc,.docx" aria-describedby="resume-help"
+              onChange={() => { uploadedResume.current = null }} />
+          </label>
+          <p id="resume-help" className="-mt-3 text-sm">PDF, DOC, or DOCX, up to 5 MB.</p>
+          <label className="flex items-start gap-3">
+            <input name="consent_accepted" type="checkbox" required className="size-5 shrink-0 accent-blue-700" />
+            <span>I agree that {company.name} may process my contact details, application information, and resume to manage this walk-in interview and follow up about my application.</span>
+          </label>
+          <button className="primary-button">{busy ? 'Checking in…' : 'Check in'}</button>
+        </fieldset>
+        {error && <p className="form-error mt-3" role="alert">{error}</p>}
+      </form>
+    </section>
+  )
+}
+
+function CompanyCheckIn({ companySlug, jobSlug }) {
+  const [result, setResult] = useState(null)
+
+  useEffect(() => {
+    if (!publicSupabase) return
+    const controller = new AbortController()
+    const { signal } = controller
+
+    async function load() {
+      try {
+        const { data: company, error } = await publicSupabase.from('companies')
+          .select(companyColumns).eq('slug', companySlug).eq('is_active', true)
+          .maybeSingle().abortSignal(signal)
+        if (error) throw error
+        if (!company) {
+          if (!signal.aborted) setResult({ unavailable: true })
+          return
+        }
+
+        const { data: jobs, error: jobError } = await publicSupabase.from('job_openings')
+          .select(jobColumns).eq('company_id', company.id).eq('is_active', true)
+          .order('title').abortSignal(signal)
+        if (jobError) throw jobError
+        if (!signal.aborted) setResult({ company, jobs })
+      } catch {
+        if (!signal.aborted) setResult({ error: true })
+      }
+    }
+
+    void load()
+    return () => controller.abort()
+  }, [companySlug])
+
+  if (!publicSupabase || result?.error) {
+    return <p role="alert" className="form-panel">Check-in could not be loaded. Try refreshing or ask the hiring team for help.</p>
+  }
+  if (!result) return <p role="status">Loading check-in…</p>
+  if (result.unavailable) {
+    return <section className="form-panel">
+      <h1 className="text-xl font-bold">Check-in link unavailable</h1>
+      <p className="mt-2">This company link is invalid or inactive. Ask the hiring team for the current link.</p>
+    </section>
+  }
+  return <ApplicationForm company={result.company} jobs={result.jobs} jobSlug={jobSlug} />
+}
+
+export default function CheckIn() {
+  const { companySlug, jobSlug } = useParams()
+
+  return (
+    <main className="mx-auto max-w-2xl px-4 py-6 sm:py-12">
+      <CompanyCheckIn key={JSON.stringify([companySlug, jobSlug])} companySlug={companySlug} jobSlug={jobSlug} />
+    </main>
+  )
+}

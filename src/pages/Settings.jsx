@@ -1,0 +1,156 @@
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import QrStandeeCard from '../components/qr/QrStandeeCard'
+import { useAuth } from '../context/AuthContext'
+import { supabase } from '../lib/supabase'
+import { slugPattern, toSlug } from '../lib/toSlug'
+
+const jobColumns = 'id, title, slug, department, location, is_active'
+
+function CompanySettings({ company }) {
+  const [jobs, setJobs] = useState(null)
+  const [title, setTitle] = useState('')
+  const [customSlug, setCustomSlug] = useState(null)
+  const [selectedJobId, setSelectedJobId] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const slug = customSlug ?? toSlug(title)
+  const activeJobs = jobs?.filter((job) => job.is_active) ?? []
+  const selectedJob = activeJobs.find((job) => job.id === selectedJobId)
+
+  useEffect(() => {
+    const controller = new AbortController()
+
+    async function loadJobs() {
+      try {
+        const { data, error } = await supabase.from('job_openings')
+          .select(jobColumns).eq('company_id', company.id)
+          .order('created_at', { ascending: false }).order('id')
+          .abortSignal(controller.signal)
+        if (error) throw error
+        if (!controller.signal.aborted) setJobs(data)
+      } catch (error) {
+        if (!controller.signal.aborted) setError(error.message)
+      }
+    }
+
+    void loadJobs()
+    return () => controller.abort()
+  }, [company.id])
+
+  async function saveJob(query, updateJobs) {
+    setBusy(true)
+    setError('')
+    try {
+      const { data, error } = await query.select(jobColumns).single()
+      if (error?.code === '23505') throw new Error('This company already has a job with that URL slug.')
+      if (error) throw error
+      setJobs((current) => updateJobs(current, data))
+      return data
+    } catch (error) {
+      setError(error.message)
+      return null
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function createJob(event) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const fields = new FormData(form)
+    if (!title.trim()) {
+      setError('Enter a job title.')
+      return
+    }
+
+    const job = await saveJob(supabase.from('job_openings').insert({
+      company_id: company.id,
+      title: title.trim(),
+      slug,
+      department: fields.get('department').trim() || null,
+      location: fields.get('location').trim() || null,
+    }), (jobs, created) => [created, ...jobs])
+
+    if (job) {
+      form.reset()
+      setTitle('')
+      setCustomSlug(null)
+    }
+  }
+
+  async function toggleJob(job) {
+    const updated = await saveJob(supabase.from('job_openings')
+      .update({ is_active: !job.is_active })
+      .eq('company_id', company.id).eq('id', job.id),
+    (jobs, updated) => jobs.map((item) => item.id === updated.id ? updated : item))
+
+    if (updated && !updated.is_active) {
+      setSelectedJobId((current) => current === updated.id ? '' : current)
+    }
+  }
+
+  return (
+    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-8 print:max-w-none print:p-0">
+      <header className="mb-8 print:hidden">
+        <Link className="underline underline-offset-4" to="/dashboard">Dashboard</Link>
+        <h1 className="mt-3 text-3xl font-bold">Settings</h1>
+        <p className="mt-1">{company.name}</p>
+      </header>
+      <div className="grid items-start gap-8 lg:grid-cols-2 print:block">
+        <div className="grid min-w-0 gap-6 print:hidden">
+          <section className="form-panel">
+            <h2 className="text-xl font-semibold">Create job opening</h2>
+            <form className="mt-4" onSubmit={createJob}>
+              <fieldset className="grid gap-4" disabled={!jobs || busy}>
+                <label>Job title<input value={title} onChange={(event) => setTitle(event.target.value)} required /></label>
+                <label>URL slug
+                  <input value={slug} onChange={(event) => setCustomSlug(event.target.value)}
+                    pattern={slugPattern} title="Use lowercase letters, numbers, and single hyphens." required />
+                </label>
+                <label>Department<input name="department" /></label>
+                <label>Location<input name="location" /></label>
+                <button className="primary-button">Create job opening</button>
+              </fieldset>
+            </form>
+          </section>
+          <section className="form-panel">
+            <h2 className="text-xl font-semibold">Job openings</h2>
+            {error && <p className="form-error mt-3" role="alert">{error}</p>}
+            {!jobs && !error && <p className="mt-3" role="status">Loading job openings…</p>}
+            {jobs?.length === 0 && <p className="mt-3">No job openings yet.</p>}
+            <ul className="mt-3 divide-y divide-slate-300 dark:divide-slate-600">
+              {jobs?.map((job) => (
+                <li key={job.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <div className="min-w-0 break-words">
+                    <p className="font-semibold">{job.title}</p>
+                    <p className="text-sm">{[job.is_active ? 'Active' : 'Inactive', job.department, job.location].filter(Boolean).join(' · ')}</p>
+                  </div>
+                  <button type="button" className="underline underline-offset-4" disabled={busy}
+                    aria-label={`${job.is_active ? 'Deactivate' : 'Activate'} ${job.title}`}
+                    onClick={() => toggleJob(job)}>
+                    {job.is_active ? 'Deactivate' : 'Activate'}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
+        <div className="min-w-0">
+          <label className="mb-5 block print:hidden">QR standee
+            <select value={selectedJob?.id ?? ''} onChange={(event) => setSelectedJobId(event.target.value)}>
+              <option value="">General Walk-In</option>
+              {activeJobs.map((job) => <option key={job.id} value={job.id}>{job.title}</option>)}
+            </select>
+          </label>
+          <QrStandeeCard company={company} job={selectedJob} />
+        </div>
+      </div>
+    </main>
+  )
+}
+
+export default function Settings() {
+  const { company } = useAuth()
+  return <CompanySettings key={company.id} company={company} />
+}

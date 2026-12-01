@@ -1,0 +1,151 @@
+import { useState } from 'react'
+import { Navigate } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext'
+import { supabase } from '../lib/supabase'
+import { slugPattern, toSlug } from '../lib/toSlug'
+
+const companyColumns = 'id, name, slug, logo_url, city, is_active, created_at'
+
+function CredentialsForm() {
+  const { signIn, signUp } = useAuth()
+  const [registering, setRegistering] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  async function submit(event) {
+    event.preventDefault()
+    const fields = new FormData(event.currentTarget)
+    setBusy(true)
+    setError('')
+    setNotice('')
+
+    try {
+      const action = registering ? signUp : signIn
+      const { data, error } = await action(fields.get('email').trim(), fields.get('password'))
+      if (error) throw error
+      if (registering && !data.session) {
+        setNotice('Check your email for a confirmation link, then return here to sign in.')
+      }
+    } catch (error) {
+      setError(error.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <>
+      <h1 className="text-3xl font-bold">{registering ? 'Create an account' : 'Sign in to WalkInDesk'}</h1>
+      <form className="mt-6 grid gap-4" onSubmit={submit}>
+        <fieldset disabled={busy} className="grid gap-4">
+          <label>Email<input name="email" type="email" autoComplete="email" required /></label>
+          <label>Password
+            <input key={registering} name="password" type="password" autoComplete={registering ? 'new-password' : 'current-password'} required />
+          </label>
+          <button className="primary-button">{busy ? 'Please wait…' : registering ? 'Sign up' : 'Sign in'}</button>
+        </fieldset>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        {notice && <p role="status">{notice}</p>}
+      </form>
+      <button
+        type="button"
+        className="mt-5 underline underline-offset-4"
+        disabled={busy}
+        onClick={() => {
+          setRegistering(!registering)
+          setError('')
+          setNotice('')
+        }}
+      >
+        {registering ? 'Already have an account? Sign in' : 'New to WalkInDesk? Sign up'}
+      </button>
+    </>
+  )
+}
+
+function CreateCompanyForm({ userId }) {
+  const { refreshCompany } = useAuth()
+  const [name, setName] = useState('')
+  const [customSlug, setCustomSlug] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const slug = customSlug ?? toSlug(name)
+
+  async function submit(event) {
+    event.preventDefault()
+    const city = new FormData(event.currentTarget).get('city').trim()
+    if (!name.trim() || !city) {
+      setError('Enter a company name and city.')
+      return
+    }
+
+    setBusy(true)
+    setError('')
+    try {
+      // An unfinished company remains visible to its creator under the onboarding policy.
+      let { data: company, error } = await supabase.from('companies')
+        .select(companyColumns).eq('slug', slug).maybeSingle()
+      if (error) throw error
+
+      if (!company) {
+        const result = await supabase.from('companies')
+          .insert({ name: name.trim(), city, slug })
+          .select(companyColumns)
+          .single()
+        if (result.error?.code === '23505') {
+          throw new Error('This URL slug is already in use. If you just created the company, retry with the same slug to finish setup.')
+        }
+        if (result.error) throw result.error
+        company = result.data
+      }
+
+      const { error: membershipError } = await supabase.from('company_members')
+        .insert({ company_id: company.id, user_id: userId, role: 'owner' })
+      if (membershipError && membershipError.code !== '23505') throw membershipError
+      await refreshCompany()
+    } catch (error) {
+      setError(error.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <>
+      <h1 className="text-3xl font-bold">Create Your Company</h1>
+      <form className="mt-6 grid gap-4" onSubmit={submit}>
+        <fieldset disabled={busy} className="grid gap-4">
+          <label>Company name<input value={name} onChange={(event) => setName(event.target.value)} required /></label>
+          <label>City<input name="city" autoComplete="address-level2" required /></label>
+          <label>URL slug
+            <input value={slug} onChange={(event) => setCustomSlug(event.target.value)}
+              pattern={slugPattern} title="Use lowercase letters, numbers, and single hyphens." required />
+          </label>
+          <p className="break-all text-sm">Application path <span className="font-mono">/apply/{slug}</span></p>
+          <button className="primary-button">{busy ? 'Creating company…' : 'Create company'}</button>
+        </fieldset>
+        {error && <p className="form-error" role="alert">{error}</p>}
+      </form>
+    </>
+  )
+}
+
+export default function Login() {
+  const { user, company, loading, error, refreshCompany } = useAuth()
+
+  if (user && company) return <Navigate to="/dashboard" replace />
+
+  return (
+    <main className="grid min-h-screen place-items-center px-4 py-10">
+      <section className="form-panel w-full max-w-md">
+        {loading ? <p role="status">Loading your account…</p> : user && error ? (
+          <>
+            <p className="form-error" role="alert">Could not load your company. {error.message}</p>
+            <button type="button" className="primary-button mt-4" onClick={() => refreshCompany()}>Retry</button>
+          </>
+        ) : user ? <CreateCompanyForm key={user.id} userId={user.id} /> : <CredentialsForm />}
+      </section>
+    </main>
+  )
+}
