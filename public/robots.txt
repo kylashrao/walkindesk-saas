@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /apply/
+Disallow: /dashboard
+Disallow: /login
+Disallow: /settings
+
+Sitemap: https://www.walkindeskapp.com/sitemap.xml
