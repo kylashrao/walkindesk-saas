@@ -1,9 +1,11 @@
 import { QRCodeSVG } from 'qrcode.react'
 
+const appOrigin = 'https://www.walkindeskapp.com'
+
 export default function QrStandeeCard({ company, job }) {
   const companyPath = `/apply/${encodeURIComponent(company.slug)}`
   const path = job ? `${companyPath}/${encodeURIComponent(job.slug)}` : companyPath
-  const url = `${window.location.origin}${path}`
+  const url = `${appOrigin}${path}`
 
   return (
     <section className="mx-auto w-full max-w-md rounded-2xl border border-slate-300 bg-white p-6 text-center text-slate-950 print:max-w-xl print:break-inside-avoid print:border-0 print:p-8">
