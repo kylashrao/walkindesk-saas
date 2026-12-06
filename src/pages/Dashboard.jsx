@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
+import CandidateMessaging from '../components/CandidateMessaging'
+import Modal from '../components/Modal'
 
 const stages = {
   checked_in: 'Checked In',
@@ -15,7 +17,7 @@ const stages = {
 const candidateColumns = [
   'id', 'job_opening_id', 'token_code', 'full_name', 'phone', 'email', 'created_at',
   'check_in_date', 'is_possible_duplicate', 'stage', 'rating', 'hr_notes', 'resume_path',
-  'total_experience_yrs', 'current_ctc', 'expected_ctc', 'notice_period_days', 'skills',
+  'total_experience_yrs', 'current_ctc', 'expected_ctc', 'notice_period_days', 'skills', 'resume_text_preview',
 ].join(', ')
 const pageSize = 500
 
@@ -174,7 +176,9 @@ function ResumeLinks({ path }) {
   )
 }
 
-function CandidateCard({ candidate, companyId, jobTitle, reload }) {
+function CandidateCard({ candidate, companyId, companyName, jobTitle, reload }) {
+  const [showDetails, setShowDetails] = useState(false)
+  const messagingProps = { candidate, companyName, jobTitle, status: stages[candidate.stage] ?? candidate.stage }
   const [draft, setDraft] = useState({})
   const [saving, setSaving] = useState(false)
   const [feedback, setFeedback] = useState(null)
@@ -217,6 +221,32 @@ function CandidateCard({ candidate, companyId, jobTitle, reload }) {
         <p className="mt-1 text-sm">{jobTitle} · <time dateTime={candidate.created_at}>{new Date(candidate.created_at).toLocaleString()}</time></p>
         <p className="mt-1 break-all text-sm">{[candidate.phone, candidate.email].filter(Boolean).join(' · ')}</p>
       </header>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <CandidateMessaging {...messagingProps} />
+        <button type="button" className="text-sm underline underline-offset-4"
+          onClick={() => setShowDetails(true)}>Candidate details</button>
+      </div>
+      {showDetails && (
+        <Modal title={candidate.full_name} onClose={() => setShowDetails(false)}>
+          <dl className="grid gap-3 text-sm sm:grid-cols-2">
+            <div><dt className="font-semibold">Job opening</dt><dd>{jobTitle}</dd></div>
+            <div><dt className="font-semibold">Stage</dt><dd>{messagingProps.status}</dd></div>
+            <div><dt className="font-semibold">Phone</dt><dd>{candidate.phone || 'Unavailable'}</dd></div>
+            <div><dt className="font-semibold">Email</dt><dd className="break-all">{candidate.email || 'Unavailable'}</dd></div>
+            <div><dt className="font-semibold">Experience (years)</dt><dd>{candidate.total_experience_yrs ?? 'Unavailable'}</dd></div>
+            <div><dt className="font-semibold">Skills</dt><dd className="break-words">{candidate.skills?.join(', ') || 'Unavailable'}</dd></div>
+          </dl>
+          <CandidateMessaging {...messagingProps} />
+          {candidate.resume_text_preview && (
+            <div>
+              <h3 className="font-semibold">Resume text preview</h3>
+              <p className="mt-1 whitespace-pre-wrap break-words text-sm">{candidate.resume_text_preview}</p>
+            </div>
+          )}
+          {candidate.resume_path && <ResumeLinks key={candidate.resume_path} path={candidate.resume_path} />}
+        </Modal>
+      )}
 
       <form onSubmit={save}>
         <fieldset className="grid gap-3" disabled={saving}>
@@ -368,7 +398,7 @@ function CandidateQueue({ company }) {
             {filtered.length === 0 && <p>{queue.candidates.length ? 'No candidates match these filters.' : 'New walk-in arrivals will appear here.'}</p>}
             <div className="grid gap-4 xl:grid-cols-2">
               {filtered.map((candidate) => (
-                <CandidateCard key={candidate.id} candidate={candidate} companyId={company.id}
+                <CandidateCard key={candidate.id} candidate={candidate} companyId={company.id} companyName={company.name}
                   jobTitle={jobTitle(candidate.job_opening_id)} reload={reload} />
               ))}
             </div>

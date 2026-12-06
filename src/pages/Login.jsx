@@ -137,7 +137,7 @@ export default function Login() {
   if (user && company) return <Navigate to="/dashboard" replace />
 
   return (
-    <main className="grid min-h-screen place-items-center px-4 py-10">
+    <main className="grid min-h-[70dvh] place-items-center px-4 py-10">
       <section className="form-panel w-full max-w-md">
         {loading ? <p role="status">Loading your account…</p> : user && error ? (
           <>

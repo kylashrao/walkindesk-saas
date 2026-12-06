@@ -1,4 +1,7 @@
-import { ArrowRight, ClipboardCheck, LayoutList, QrCode, ShieldCheck, Smartphone } from 'lucide-react'
+import { ArrowRight, ClipboardCheck, LayoutList, Play, QrCode, ShieldCheck, Smartphone } from 'lucide-react'
+import { useState } from 'react'
+import DemoVideoModal from '../components/DemoVideoModal'
+import PublicSiteLayout from '../components/PublicSiteLayout'
 import { Link } from 'react-router-dom'
 
 const workflow = [
@@ -32,28 +35,10 @@ const industries = [
   { title: 'Local Agencies & SMBs', description: 'Keep arrivals moving at local job fairs and small business hiring events.' },
 ]
 
-const footerLinks = [
-  { to: '/privacy', label: 'Privacy Policy' },
-  { to: '/terms', label: 'Terms of Service' },
-  { to: '/login', label: 'HR Login' },
-  { to: '/dashboard', label: 'HR Dashboard' },
-]
-
 export default function Landing() {
+  const [showDemo, setShowDemo] = useState(false)
   return (
-    <div className="bg-white text-slate-950 dark:bg-slate-950 dark:text-white">
-      <header className="border-b border-slate-200 dark:border-slate-800">
-        <nav aria-label="Main navigation" className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-4 sm:px-8">
-          <Link to="/" className="inline-flex items-center gap-2.5 text-lg font-bold tracking-tight">
-            <span className="grid size-9 place-items-center rounded-lg bg-blue-800 text-white">
-              <QrCode className="size-5" aria-hidden="true" />
-            </span>
-            WalkInDesk
-          </Link>
-          <Link to="/login" className="text-sm font-semibold underline-offset-4 hover:underline">HR Login</Link>
-        </nav>
-      </header>
-
+    <PublicSiteLayout>
       <main>
         <section className="bg-slate-950 text-white">
           <div className="mx-auto grid max-w-6xl items-center gap-10 px-5 py-14 sm:px-8 sm:py-20 lg:grid-cols-[1.15fr_1fr] lg:gap-14">
@@ -68,6 +53,13 @@ export default function Landing() {
                 <Link to="/login" className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-blue-200 px-4 py-3 text-sm font-bold text-slate-950 hover:bg-blue-100 focus-visible:outline-white">
                   HR Login / Get Started <ArrowRight className="size-4" aria-hidden="true" />
                 </Link>
+                <button type="button" onClick={() => setShowDemo(true)}
+                  className="inline-flex min-h-12 items-center gap-2.5 rounded-full border border-slate-500 bg-slate-800/80 py-1.5 pl-1.5 pr-4 text-sm font-bold text-white transition hover:-translate-y-0.5 hover:border-slate-300 hover:bg-slate-700 hover:shadow-lg focus-visible:outline-white">
+                  <span className="grid size-9 place-items-center rounded-xl bg-gradient-to-br from-blue-600 to-slate-900">
+                    <Play className="size-4 fill-white" aria-hidden="true" />
+                  </span>
+                  View Demo
+                </button>
                 <Link to="/dashboard" className="inline-flex min-h-12 items-center rounded-lg border border-slate-500 px-4 py-3 text-sm font-semibold hover:bg-slate-800 focus-visible:outline-white">
                   Open HR Dashboard
                 </Link>
@@ -132,22 +124,7 @@ export default function Landing() {
           </section>
         </div>
       </main>
-      <footer className="border-t border-slate-200 dark:border-slate-800">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-8 gap-y-3 px-5 py-5 sm:px-8">
-          <p className="font-semibold">WalkInDesk</p>
-          <nav aria-label="Footer">
-            <ul className="flex flex-wrap gap-x-6 gap-y-1">
-              {footerLinks.map(({ to, label }) => (
-                <li key={to}>
-                  <Link to={to} className="inline-flex min-h-11 items-center rounded-sm text-sm font-medium text-slate-700 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 dark:text-slate-200 dark:focus-visible:outline-blue-200">
-                    {label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
-        </div>
-      </footer>
-    </div>
+      {showDemo && <DemoVideoModal onClose={() => setShowDemo(false)} />}
+    </PublicSiteLayout>
   )
 }

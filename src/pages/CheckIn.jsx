@@ -1,14 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { publicSupabase } from '../lib/supabase'
+import { maxResumeSize, parseResume } from '../utils/resumeParser'
 
 const companyColumns = 'id, name, slug, logo_url, city, is_active'
 const jobColumns = 'id, title, slug, department, location, is_active'
-const maxResumeSize = 5_000_000
 const resumeTypes = {
   pdf: 'application/pdf',
+  txt: 'text/plain',
   doc: 'application/msword',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+}
+
+function resumeExtension(file) {
+  return /\.(pdf|docx?|txt)$/i.exec(file.name)?.[1].toLowerCase()
 }
 
 function TokenConfirmation({ company, confirmation }) {
@@ -40,19 +45,77 @@ function ApplicationForm({ company, jobs, jobSlug }) {
   const [confirmation, setConfirmation] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [parsing, setParsing] = useState(false)
+  const [parseNotice, setParseNotice] = useState('')
+  const selection = useRef(0)
+  const preview = useRef('')
+  const autoFilled = useRef(new Map())
+  const editedDuringParse = useRef(new Set())
   const submitting = useRef(false)
   const uploadedResume = useRef(null)
 
+  useEffect(() => () => { selection.current += 1 }, [])
+
+  async function selectResume(event) {
+    const input = event.currentTarget
+    const form = input.form
+    const file = input.files[0]
+    const current = ++selection.current
+    uploadedResume.current = null
+    preview.current = ''
+    setParseNotice('')
+    setParsing(false)
+    for (const [name, value] of autoFilled.current) {
+      const field = form.elements.namedItem(name)
+      if (field.value === value) field.value = ''
+    }
+    autoFilled.current.clear()
+    editedDuringParse.current.clear()
+    if (!file) return
+    if (!file.size || file.size > maxResumeSize || !Object.hasOwn(resumeTypes, resumeExtension(file))) {
+      input.value = ''
+      setParseNotice('Choose a PDF, DOC, DOCX, or TXT resume between 1 byte and 5 MB.')
+      return
+    }
+    if (resumeExtension(file) === 'doc') {
+      setParseNotice('DOC resume attached. Enter your details below.')
+      return
+    }
+
+    setParsing(true)
+    try {
+      const parsed = await parseResume(file)
+      if (selection.current !== current) return
+      preview.current = parsed.rawTextPreview
+      const values = {
+        full_name: parsed.fullName, phone: parsed.phone, email: parsed.email,
+        total_experience_yrs: parsed.experienceYears, skills: parsed.skills,
+      }
+      for (const [name, value] of Object.entries(values)) {
+        const field = form.elements.namedItem(name)
+        if (!field.value.trim() && !editedDuringParse.current.has(name) && value != null && value !== '') {
+          field.value = value
+          autoFilled.current.set(name, field.value)
+        }
+      }
+      setParseNotice(autoFilled.current.size ? 'Review the details filled in from your resume.' : 'Resume attached. Review or enter your details.')
+    } catch {
+      if (selection.current === current) setParseNotice('We couldn’t read this resume. You can still attach it and enter your details manually.')
+    } finally {
+      if (selection.current === current) setParsing(false)
+    }
+  }
+
   async function submit(event) {
     event.preventDefault()
-    if (submitting.current) return
+    if (submitting.current || parsing) return
     const fields = new FormData(event.currentTarget)
     const fullName = fields.get('full_name').trim()
     const phone = fields.get('phone').trim()
     const email = fields.get('email').trim().toLowerCase()
     const consent = fields.has('consent_accepted')
     const resume = fields.get('resume')
-    const extension = resume.name.match(/\.(pdf|docx?)$/i)?.[1].toLowerCase()
+    const extension = resumeExtension(resume)
 
     setError('')
     if (!fullName || !/\d/.test(phone) || !email || !consent) {
@@ -60,7 +123,7 @@ function ApplicationForm({ company, jobs, jobSlug }) {
       return
     }
     if (resume.name && (!Object.hasOwn(resumeTypes, extension) || resume.size > maxResumeSize || resume.size === 0)) {
-      setError('Choose a PDF, DOC, or DOCX resume between 1 byte and 5 MB.')
+      setError('Choose a PDF, DOC, DOCX, or TXT resume between 1 byte and 5 MB.')
       return
     }
 
@@ -70,7 +133,7 @@ function ApplicationForm({ company, jobs, jobSlug }) {
     try {
       if (resume.name && !uploadedResume.current) {
         const safeFileName = resume.name.replace(/[^a-zA-Z0-9._-]/g, '-').slice(-150)
-        const path = `walkins/${company.id}/${Date.now()}-${safeFileName}`
+        const path = `walkins/${company.id}/${crypto.randomUUID()}-${safeFileName}`
         const { error } = await publicSupabase.storage.from('resumes')
           .upload(path, resume, { contentType: resumeTypes[extension] })
         if (error) throw new Error('Could not upload your resume. Try again or remove the file to continue.')
@@ -91,6 +154,7 @@ function ApplicationForm({ company, jobs, jobSlug }) {
         notice_period_days: number('notice_period_days'),
         skills: fields.get('skills').split(',').map((skill) => skill.trim()).filter(Boolean),
         resume_path: resume.name ? uploadedResume.current : null,
+        ...(preview.current && { resume_text_preview: preview.current }),
         consent_accepted: consent,
         consent_timestamp: arrival,
       }
@@ -136,7 +200,12 @@ function ApplicationForm({ company, jobs, jobSlug }) {
       {jobSlug && !initialJob && (
         <p className="mb-5" role="status">This opening is no longer available. You can still check in for a general walk-in{jobs.length > 0 && ' or choose an available role'}.</p>
       )}
-      <form onSubmit={submit}>
+      <form onSubmit={submit} onInput={(event) => {
+        const { name } = event.target
+        if (name === 'resume') return
+        autoFilled.current.delete(name)
+        if (parsing) editedDuringParse.current.add(name)
+      }}>
         <fieldset disabled={busy} className="grid min-w-0 gap-4">
           <label>Full name<input name="full_name" autoComplete="name" required /></label>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -159,15 +228,16 @@ function ApplicationForm({ company, jobs, jobSlug }) {
           </div>
           <label>Skills (comma-separated)<input name="skills" /></label>
           <label>Resume (optional)
-            <input name="resume" type="file" accept=".pdf,.doc,.docx" aria-describedby="resume-help"
-              onChange={() => { uploadedResume.current = null }} />
+            <input name="resume" type="file" accept=".pdf,.doc,.docx,.txt" aria-describedby="resume-help"
+              onChange={selectResume} />
           </label>
-          <p id="resume-help" className="-mt-3 text-sm">PDF, DOC, or DOCX, up to 5 MB.</p>
+          <p id="resume-help" className="-mt-3 text-sm">PDF, DOC, DOCX, or TXT, up to 5 MB.</p>
+          <p className="text-sm empty:hidden" role="status">{parsing ? 'Parsing resume…' : parseNotice}</p>
           <label className="flex items-start gap-3">
             <input name="consent_accepted" type="checkbox" required className="size-5 shrink-0 accent-blue-700" />
             <span>I agree that {company.name} may process my contact details, application information, and resume to manage this walk-in interview and follow up about my application.</span>
           </label>
-          <button className="primary-button">{busy ? 'Checking in…' : 'Check in'}</button>
+          <button className="primary-button" disabled={parsing}>{busy ? 'Checking in…' : 'Check in'}</button>
         </fieldset>
         {error && <p className="form-error mt-3" role="alert">{error}</p>}
       </form>
