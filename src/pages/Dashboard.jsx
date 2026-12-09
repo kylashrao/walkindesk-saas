@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import CandidateMessaging from '../components/CandidateMessaging'
 import Modal from '../components/Modal'
+import BulkOutcomeNotification from '../components/BulkOutcomeNotification'
+import DriveReport from '../components/DriveReport'
 
 const stages = {
   checked_in: 'Checked In',
@@ -12,11 +14,22 @@ const stages = {
   selected: 'Selected',
   on_hold: 'On Hold',
   rejected: 'Rejected',
+  no_show: 'No-Show',
 }
+
+const datePresets = { today: 'Today', yesterday: 'Yesterday', week: 'Last 7 Days', all: 'All Time' }
+const activeButton = ' aria-pressed:border-blue-600 aria-pressed:bg-blue-800 aria-pressed:text-white'
+const dispositionReasons = [
+  'Salary Mismatch', 'Shift Availability', 'Lacks Experience',
+  'Failed Assessment', 'No-Show / Walked Away', 'Strong Fit',
+]
+const secondaryButton = 'rounded-lg border border-slate-500 px-3 py-2 text-sm font-semibold hover:bg-slate-100 dark:hover:bg-slate-800'
 
 const candidateColumns = [
   'id', 'job_opening_id', 'token_code', 'full_name', 'phone', 'email', 'created_at',
   'check_in_date', 'is_possible_duplicate', 'stage', 'rating', 'hr_notes', 'resume_path',
+  'disposition_reason', 'screening_at', 'in_interview_at', 'completed_at',
+  'last_notified_at', 'last_notification_type',
   'total_experience_yrs', 'current_ctc', 'expected_ctc', 'notice_period_days', 'skills', 'resume_text_preview',
 ].join(', ')
 const pageSize = 500
@@ -98,8 +111,14 @@ function useCandidateQueue(companyId) {
 
 function calendarDate(value, timeZone) {
   return new Intl.DateTimeFormat('sv-SE', {
-    timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+    timeZone: timeZone || 'UTC', year: 'numeric', month: '2-digit', day: '2-digit',
   }).format(value)
+}
+
+function offsetDate(date, days) {
+  const midnight = new Date(date + 'T00:00:00Z')
+  midnight.setUTCDate(midnight.getUTCDate() + days)
+  return midnight.toISOString().slice(0, 10)
 }
 
 function csvCell(value) {
@@ -112,13 +131,14 @@ function csvCell(value) {
 function exportCandidates(candidates, jobTitle) {
   const rows = [['Token', 'Name', 'Phone', 'Email', 'Job opening', 'Stage', 'Rating',
     'HR notes', 'Possible duplicate', 'Check-in time', 'Experience (years)', 'Current CTC',
-    'Expected CTC', 'Notice (days)', 'Skills']]
+    'Expected CTC', 'Notice (days)', 'Skills', 'disposition_reason', 'screening_at', 'in_interview_at', 'completed_at']]
   for (const candidate of candidates) {
     rows.push([
       candidate.token_code, candidate.full_name, candidate.phone, candidate.email,
       jobTitle(candidate.job_opening_id), stages[candidate.stage], candidate.rating, candidate.hr_notes,
       candidate.is_possible_duplicate ? 'Yes' : 'No', candidate.created_at, candidate.total_experience_yrs,
       candidate.current_ctc, candidate.expected_ctc, candidate.notice_period_days, candidate.skills?.join(', '),
+      candidate.disposition_reason, candidate.screening_at, candidate.in_interview_at, candidate.completed_at,
     ])
   }
   const csv = rows.map((row) => row.map(csvCell).join(',')).join('\r\n')
@@ -176,7 +196,26 @@ function ResumeLinks({ path }) {
   )
 }
 
-function CandidateCard({ candidate, companyId, companyName, jobTitle, reload }) {
+function SelectionCheckbox({ checked, onChange, label, mixed = false }) {
+  return (
+    <input type="checkbox" className="m-0 inline-block size-4 shrink-0 accent-blue-600"
+      aria-label={label} checked={checked} onChange={onChange}
+      ref={(element) => { if (element) element.indeterminate = mixed }} />
+  )
+}
+
+function ReasonSelect({ value, onChange, emptyLabel }) {
+  return (
+    <label>Disposition / hold reason
+      <select value={value} onChange={(event) => onChange(event.target.value)}>
+        <option value="">{emptyLabel}</option>
+        {dispositionReasons.map((reason) => <option key={reason}>{reason}</option>)}
+      </select>
+    </label>
+  )
+}
+
+function CandidateCard({ candidate, companyId, companyName, jobTitle, reload, selection }) {
   const [showDetails, setShowDetails] = useState(false)
   const messagingProps = { candidate, companyName, jobTitle, status: stages[candidate.stage] ?? candidate.stage }
   const [draft, setDraft] = useState({})
@@ -212,6 +251,7 @@ function CandidateCard({ candidate, companyId, companyName, jobTitle, reload }) 
     <article className="form-panel grid min-w-0 gap-4">
       <header>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          {selection}
           <h3 className="break-all text-lg font-bold">{candidate.full_name}</h3>
           <span className="break-all font-mono text-sm">{candidate.token_code}</span>
           {candidate.is_possible_duplicate && (
@@ -264,6 +304,9 @@ function CandidateCard({ candidate, companyId, companyName, jobTitle, reload }) 
               </select>
             </label>
           </div>
+          <ReasonSelect value={(Object.hasOwn(draft, 'disposition_reason')
+            ? draft.disposition_reason : candidate.disposition_reason) ?? ''}
+            onChange={(value) => edit('disposition_reason', value || null)} emptyLabel="No reason" />
           <label>HR notes
             <textarea className="mt-1 block w-full rounded-md border border-slate-500 bg-white px-3 py-2 text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 dark:bg-slate-950 dark:text-white dark:focus-visible:outline-blue-300"
               rows={3} value={draft.hr_notes ?? candidate.hr_notes ?? ''} onChange={(event) => edit('hr_notes', event.target.value)} />
@@ -280,25 +323,16 @@ function CandidateCard({ candidate, companyId, companyName, jobTitle, reload }) 
   )
 }
 
-function TodaySummary({ candidates, timeZone }) {
-  const [now, setNow] = useState(() => new Date())
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 30_000)
-    return () => clearInterval(timer)
-  }, [])
-
-  const today = calendarDate(now, timeZone)
-  const totals = { total: 0, checked_in: 0, interview: 0, selected: 0 }
+function CandidateSummary({ candidates, dateLabel }) {
+  const totals = { total: candidates.length, checked_in: 0, interview: 0, selected: 0 }
   for (const candidate of candidates) {
-    if ((candidate.check_in_date ?? calendarDate(new Date(candidate.created_at), timeZone)) !== today) continue
-    totals.total += 1
     if (Object.hasOwn(totals, candidate.stage)) totals[candidate.stage] += 1
   }
 
   return (
-    <section aria-label="Today's check-ins">
+    <section aria-label={'Check-ins · ' + dateLabel}>
       <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {Object.entries({ total: 'Total Today', checked_in: 'Checked-In', interview: 'In Interview', selected: 'Selected' })
+        {Object.entries({ total: 'Total ' + dateLabel, checked_in: 'Checked-In', interview: 'In Interview', selected: 'Selected' })
           .map(([key, label]) => (
             <div className="form-panel" key={key}>
               <dt className="text-sm font-semibold">{label}</dt>
@@ -310,9 +344,58 @@ function TodaySummary({ candidates, timeZone }) {
   )
 }
 
+function CompactTable({ candidates, jobTitle, selectionFor, openCandidate }) {
+  return (
+    <div className="overflow-x-auto rounded-xl border border-slate-300 dark:border-slate-700" tabIndex={0}
+      role="region" aria-label="Compact candidate table">
+      <table className="w-full min-w-[48rem] text-left text-sm">
+        <thead className="bg-slate-100 dark:bg-slate-900">
+          <tr>
+            {['Select', 'Candidate', 'Job opening', 'Check-in date', 'Stage', 'Rating', 'Reason'].map((label) => (
+              <th key={label} scope="col" className="whitespace-nowrap px-3 py-2">{label}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+          {candidates.map((candidate) => (
+            <tr key={candidate.id} className="hover:bg-slate-50 dark:hover:bg-slate-900">
+              <td className="px-3 py-2">{selectionFor(candidate)}</td>
+              <th scope="row" className="px-3 py-2 font-medium">
+                <button className="text-left underline underline-offset-4" type="button"
+                  onClick={() => openCandidate(candidate.id)}>{candidate.full_name}</button>
+                {candidate.is_possible_duplicate && <span className="block text-xs">Possible duplicate</span>}
+              </th>
+              <td className="px-3 py-2">{jobTitle(candidate.job_opening_id)}</td>
+              <td className="whitespace-nowrap px-3 py-2">{candidate.checkInDate}</td>
+              <td className="whitespace-nowrap px-3 py-2">{stages[candidate.stage]}</td>
+              <td className="whitespace-nowrap px-3 py-2">{candidate.rating == null ? 'Unrated' : candidate.rating + ' / 5'}</td>
+              <td className="px-3 py-2">{candidate.disposition_reason || '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
 function CandidateQueue({ company }) {
   const { signOut } = useAuth()
   const { queue, error, live, reload } = useCandidateQueue(company.id)
+  const [dateFilter, setDateFilter] = useState('')
+  const [customDate, setCustomDate] = useState('')
+  const [now, setNow] = useState(() => new Date())
+  const [mode, setMode] = useState('live')
+  const [view, setView] = useState('cards')
+  const [silverMedalists, setSilverMedalists] = useState(false)
+  const [selectedIds, setSelectedIds] = useState(() => new Set())
+  const [bulkStage, setBulkStage] = useState('')
+  const [bulkReason, setBulkReason] = useState('')
+  const [modal, setModal] = useState('')
+  const [notificationIds, setNotificationIds] = useState(null)
+  const [candidateId, setCandidateId] = useState(null)
+  const [updating, setUpdating] = useState(false)
+  const [bulkFeedback, setBulkFeedback] = useState(null)
+  const [wrapError, setWrapError] = useState('')
   const [search, setSearch] = useState('')
   const [stage, setStage] = useState('')
   const [job, setJob] = useState('')
@@ -322,11 +405,112 @@ function CandidateQueue({ company }) {
   const jobTitles = new Map(jobs.map(({ id, title }) => [id, title]))
   const jobTitle = (id) => id ? jobTitles.get(id) ?? 'Unavailable opening' : 'General Walk-In'
   const term = search.trim().toLowerCase()
-  const filtered = (queue?.candidates ?? []).filter((candidate) =>
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 30_000)
+    return () => clearInterval(timer)
+  }, [])
+
+  const today = queue ? calendarDate(now, queue.timeZone) : ''
+  const datedCandidates = useMemo(() => queue?.candidates.map((candidate) => ({
+    ...candidate,
+    checkInDate: candidate.check_in_date ?? calendarDate(new Date(candidate.created_at), queue.timeZone),
+  })) ?? [], [queue])
+  const activeDateFilter = dateFilter || (datedCandidates.some((candidate) => candidate.checkInDate === today) ? 'today' : 'all')
+
+  useEffect(() => {
+    if (queue) setDateFilter((current) => current || activeDateFilter)
+  }, [queue, activeDateFilter])
+
+  const dateLabel = activeDateFilter === 'custom' ? customDate : datePresets[activeDateFilter]
+  const dates = {
+    today: [today, today],
+    yesterday: today && [offsetDate(today, -1), offsetDate(today, -1)],
+    week: today && [offsetDate(today, -6), today],
+    custom: [customDate, customDate],
+  }
+  const [startDate, endDate] = dates[activeDateFilter] || []
+  const drive = useMemo(() => startDate ? datedCandidates.filter(({ checkInDate }) =>
+    checkInDate >= startDate && checkInDate <= endDate) : datedCandidates, [datedCandidates, startDate, endDate])
+  const jobDrive = useMemo(() => job ? drive.filter((candidate) =>
+    (candidate.job_opening_id ?? 'general') === job) : drive, [drive, job])
+  const reportDateLabel = startDate && activeDateFilter !== 'custom'
+    ? dateLabel + ' (' + (startDate === endDate ? startDate : startDate + ' to ' + endDate) + ')'
+    : dateLabel
+  const filtered = jobDrive.filter((candidate) =>
     (!stage || candidate.stage === stage) &&
-    (!job || (candidate.job_opening_id ?? 'general') === job) &&
+    (!silverMedalists || (candidate.rating >= 4 && candidate.stage !== 'selected')) &&
     (!term || [candidate.full_name, candidate.phone, candidate.email, candidate.token_code]
       .some((field) => field?.toLowerCase().includes(term))))
+
+  const selected = filtered.filter((candidate) => selectedIds.has(candidate.id))
+  const waiting = filtered.filter(({ stage }) => stage === 'checked_in' || stage === 'screening')
+  const allSelected = filtered.length > 0 && selected.length === filtered.length
+  const activeCandidate = datedCandidates.find(({ id }) => id === candidateId)
+
+  function changeFilter(setFilter, value) {
+    setFilter(value)
+    setSelectedIds(new Set())
+  }
+
+  function showSilverMedalists() {
+    setSearch('')
+    setStage('')
+    changeFilter(setSilverMedalists, true)
+    setMode('live')
+  }
+
+  function selectionFor(candidate) {
+    return (
+      <SelectionCheckbox checked={selectedIds.has(candidate.id)} label={'Select ' + candidate.full_name}
+        onChange={(event) => {
+          const checked = event.target.checked
+          setSelectedIds((current) => {
+            const next = new Set(current)
+            if (checked) next.add(candidate.id)
+            else next.delete(candidate.id)
+            return next
+          })
+        }} />
+    )
+  }
+
+  async function updateCandidates(candidates, targetStage, onlyWaiting = false) {
+    setUpdating(true)
+    setBulkFeedback(null)
+    setWrapError('')
+    try {
+      const { data: count, error } = await supabase.rpc('update_candidate_drive', {
+        target_company_id: company.id,
+        candidate_ids: candidates.map(({ id }) => id),
+        target_stage: targetStage,
+        reason: bulkReason || null,
+        only_waiting: onlyWaiting,
+      })
+      if (error) throw error
+      await reload()
+      setBulkFeedback({ text: count + ' of ' + candidates.length + ' candidates updated.' })
+      setSelectedIds(new Set())
+      setBulkStage('')
+      setBulkReason('')
+      if (onlyWaiting) setModal('')
+    } catch {
+      const message = 'Could not update the candidates. Try again.'
+      if (onlyWaiting) setWrapError(message)
+      else setBulkFeedback({ error: true, text: message })
+    } finally {
+      setUpdating(false)
+    }
+  }
+
+  function openWrapUp() {
+    setWrapError('')
+    setModal('wrap')
+  }
+
+  function candidateCard(candidate, selection) {
+    return <CandidateCard key={candidate.id} candidate={candidate} companyId={company.id} companyName={company.name}
+      jobTitle={jobTitle(candidate.job_opening_id)} reload={reload} selection={selection} />
+  }
 
   async function leave() {
     setSigningOut(true)
@@ -342,8 +526,8 @@ function CandidateQueue({ company }) {
   }
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-8">
-      <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
+    <main className="dashboard-page mx-auto max-w-6xl px-4 py-8 sm:px-8">
+      <header className="mb-6 flex flex-wrap items-start justify-between gap-4 print:hidden">
         <div>
           <p className="font-semibold">{company.name}</p>
           <h1 className="mt-1 text-3xl font-bold">Dashboard</h1>
@@ -365,44 +549,158 @@ function CandidateQueue({ company }) {
       {!queue && !error && <p role="status">Loading candidates…</p>}
       {queue && (
         <>
-          <TodaySummary candidates={queue.candidates} timeZone={queue.timeZone} />
+          <div className="mb-5 flex flex-wrap gap-2 print:hidden" role="group" aria-label="Dashboard view">
+            {Object.entries({ live: 'Live Queue', analytics: 'Analytics & Drive Report' }).map(([value, label]) => (
+              <button type="button" key={value} aria-pressed={mode === value}
+                className={secondaryButton + activeButton} onClick={() => setMode(value)}>{label}</button>
+            ))}
+          </div>
+          <div className="mb-6 flex flex-wrap items-end justify-between gap-4 print:hidden">
+            <div className="flex flex-wrap items-end gap-3" role="group" aria-label="Drive date">
+              {Object.entries(datePresets).map(([value, label]) => (
+                <button type="button" key={value} aria-pressed={value === activeDateFilter}
+                  className={secondaryButton + activeButton}
+                  onClick={() => changeFilter(setDateFilter, value)}>{label}</button>
+              ))}
+              <label className="text-sm">Custom date
+                <input type="date" value={activeDateFilter === 'custom' ? customDate : ''} min="0001-01-01" max="9999-12-31"
+                  onChange={(event) => {
+                    setCustomDate(event.target.value)
+                    changeFilter(setDateFilter, event.target.value ? 'custom' : 'all')
+                  }} />
+              </label>
+            </div>
+            <label>Job opening
+              <select value={job} onChange={(event) => changeFilter(setJob, event.target.value)}>
+                <option value="">All job openings</option>
+                <option value="general">General Walk-In</option>
+                {jobs.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
+              </select>
+            </label>
+          </div>
+        </>
+      )}
+      {queue && mode === 'analytics' && (
+        <DriveReport candidates={jobDrive} companyName={company.name} dateLabel={reportDateLabel}
+          jobLabel={job ? jobTitle(job === 'general' ? null : job) : 'All job openings'}
+          timeZone={queue.timeZone} jobTitle={jobTitle} onSilverMedalists={showSilverMedalists} />
+      )}
+      {queue && mode === 'live' && (
+        <>
+          <CandidateSummary candidates={drive} dateLabel={dateLabel} />
           <section className="mt-8" aria-labelledby="candidates-title">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 id="candidates-title" className="text-2xl font-bold">Candidates</h2>
                 <p className="text-sm" role="status">{live ? 'Live updates connected' : 'Live updates disconnected'}</p>
               </div>
-              <button className="primary-button" type="button" disabled={!filtered.length}
-                onClick={() => exportCandidates(filtered, jobTitle)}>Download CSV</button>
+              <div className="flex flex-wrap gap-2">
+                {selected.length === 0 && <button className={secondaryButton} type="button" onClick={openWrapUp}>Close Today's Drive</button>}
+                <button className="primary-button" type="button" disabled={!filtered.length}
+                  onClick={() => selected.length ? setModal('csv') : exportCandidates(filtered, jobTitle)}>Download CSV</button>
+              </div>
             </div>
-            <div className="my-5 grid gap-3 sm:grid-cols-3">
+            <div className="my-5 grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <label>Search
                 <input type="search" placeholder="Name, phone, email, or token" value={search}
-                  onChange={(event) => setSearch(event.target.value)} />
+                  onChange={(event) => changeFilter(setSearch, event.target.value)} />
               </label>
               <label>Stage
-                <select value={stage} onChange={(event) => setStage(event.target.value)}>
+                <select value={stage} onChange={(event) => changeFilter(setStage, event.target.value)}>
                   <option value="">All stages</option>
                   {Object.entries(stages).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </label>
-              <label>Job opening
-                <select value={job} onChange={(event) => setJob(event.target.value)}>
-                  <option value="">All job openings</option>
-                  <option value="general">General Walk-In</option>
-                  {jobs.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
-                </select>
-              </label>
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Candidate view">
+                {Object.entries({ cards: 'Cards', table: 'Compact Table' }).map(([value, label]) => (
+                  <button type="button" key={value} aria-pressed={view === value}
+                    className={secondaryButton + activeButton}
+                    onClick={() => setView(value)}>{label}</button>
+                ))}
+              </div>
             </div>
-            <p className="mb-3 text-sm" role="status">{filtered.length} of {queue.candidates.length} candidates</p>
+            <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+              {filtered.length > 0 && (
+                <label className="flex items-center gap-2">
+                  <SelectionCheckbox checked={allSelected} mixed={selected.length > 0 && !allSelected}
+                    onChange={() => setSelectedIds(new Set(allSelected ? [] : filtered.map(({ id }) => id)))} />
+                  Select All Filtered
+                </label>
+              )}
+              <p role="status">{filtered.length} of {drive.length} candidates</p>
+              {silverMedalists && (
+                <button type="button" className={secondaryButton}
+                  onClick={() => changeFilter(setSilverMedalists, false)}>Clear 4★+ Silver Medalists filter</button>
+              )}
+            </div>
+            {bulkFeedback && <p className={bulkFeedback.error ? 'form-error mb-3' : 'mb-3 text-sm'}
+              role={bulkFeedback.error ? 'alert' : 'status'}>{bulkFeedback.text}</p>}
             {filtered.length === 0 && <p>{queue.candidates.length ? 'No candidates match these filters.' : 'New walk-in arrivals will appear here.'}</p>}
-            <div className="grid gap-4 xl:grid-cols-2">
-              {filtered.map((candidate) => (
-                <CandidateCard key={candidate.id} candidate={candidate} companyId={company.id} companyName={company.name}
-                  jobTitle={jobTitle(candidate.job_opening_id)} reload={reload} />
-              ))}
-            </div>
+            {view === 'cards' ? (
+              <div className="grid gap-4 xl:grid-cols-2">
+                {filtered.map((candidate) => candidateCard(candidate, selectionFor(candidate)))}
+              </div>
+            ) : filtered.length > 0 && (
+              <CompactTable candidates={filtered} jobTitle={jobTitle} selectionFor={selectionFor} openCandidate={setCandidateId} />
+            )}
+            {selected.length > 0 && (
+              <form className="form-panel sticky bottom-2 z-10 mt-4 shadow-xl"
+                onSubmit={(event) => { event.preventDefault(); void updateCandidates(selected, bulkStage) }}>
+                <fieldset disabled={updating} className="flex flex-wrap items-end gap-3 text-sm">
+                  <legend className="font-semibold">{selected.length} selected</legend>
+                  <label>Bulk stage
+                    <select value={bulkStage} onChange={(event) => setBulkStage(event.target.value)} required>
+                      <option value="">Choose a stage</option>
+                      {Object.entries(stages).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    </select>
+                  </label>
+                  <ReasonSelect value={bulkReason} onChange={setBulkReason} emptyLabel="Keep existing reasons" />
+                  <button className="primary-button" disabled={!bulkStage}>{updating ? 'Updating…' : 'Update selected'}</button>
+                  <button className={secondaryButton} type="button"
+                    onClick={() => setNotificationIds(new Set(selected.map(({ id }) => id)))}>
+                    Notify Selected ({selected.length})
+                  </button>
+                  <button className={secondaryButton} type="button" onClick={openWrapUp}>Close Today's Drive</button>
+                  <button className="px-2 py-2 underline" type="button" onClick={() => setSelectedIds(new Set())}>Clear selection</button>
+                </fieldset>
+              </form>
+            )}
           </section>
+          {activeCandidate && (
+            <Modal title={'Review ' + activeCandidate.full_name} onClose={() => setCandidateId(null)} wide>
+              {candidateCard(activeCandidate)}
+            </Modal>
+          )}
+          {notificationIds && (
+            <BulkOutcomeNotification candidates={datedCandidates.filter(({ id }) => notificationIds.has(id))}
+              companyId={company.id} jobTitle={jobTitle} reload={reload} onClose={() => setNotificationIds(null)} />
+          )}
+          {modal === 'csv' && (
+            <Modal title="Download CSV" onClose={() => setModal('')}>
+              <div className="flex flex-wrap gap-2">
+                <button className="primary-button" type="button" disabled={!selected.length}
+                  onClick={() => { exportCandidates(selected, jobTitle); setModal('') }}>Export Selected ({selected.length})</button>
+                <button className={secondaryButton} type="button" disabled={!filtered.length}
+                  onClick={() => { exportCandidates(filtered, jobTitle); setModal('') }}>Export All Filtered ({filtered.length})</button>
+              </div>
+            </Modal>
+          )}
+          {modal === 'wrap' && (
+            <Modal title="Close Today's Drive" onClose={() => { if (!updating) setModal('') }}>
+              <p><strong>{dateLabel}</strong> · {waiting.length} of {filtered.length} filtered candidates are still in Checked In or Screening.</p>
+              <fieldset disabled={updating || !waiting.length}>
+                <ReasonSelect value={bulkReason} onChange={setBulkReason} emptyLabel="Keep existing reasons" />
+              </fieldset>
+              <div className="flex flex-wrap gap-2">
+                <button className="primary-button" type="button" disabled={updating || !waiting.length}
+                  onClick={() => updateCandidates(waiting, 'no_show', true)}>Mark as No-Show</button>
+                <button className={secondaryButton} type="button" disabled={updating || !waiting.length}
+                  onClick={() => updateCandidates(waiting, 'on_hold', true)}>Move to On Hold</button>
+              </div>
+              {updating && <p role="status">Updating candidates…</p>}
+              {wrapError && <p role="alert" className="form-error">{wrapError}</p>}
+            </Modal>
+          )}
         </>
       )}
     </main>

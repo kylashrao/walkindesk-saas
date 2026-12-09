@@ -37,3 +37,23 @@ export function candidateMessageLinks(phone, message) {
     sms: `sms:${phone}?body=${text}`,
   }
 }
+
+export const outcomeTemplates = {
+  shortlisted: {
+    label: 'Selected / Shortlisted',
+    text: 'Hi {name}, congratulations! Following your walk-in interview ({token}) for {role}, you have been shortlisted. Our HR team will reach out shortly with next steps.',
+  },
+  on_hold: {
+    label: 'On Hold / Talent Pool',
+    text: 'Hi {name}, thank you for attending our walk-in interview ({token}) for {role}. We are keeping your profile in our priority talent pool and will contact you as soon as a matching slot opens.',
+  },
+  not_selected: {
+    label: 'Not Selected (Polite Closure)',
+    text: 'Hi {name}, thank you for taking the time to interview with us ({token}) for {role}. While we are moving forward with other candidates for this batch, we appreciate your interest and wish you the best.',
+  },
+  custom: { label: 'Custom Message' },
+}
+
+export function renderOutcomeMessage(template, values) {
+  return template.replace(/{(name|role|token)}/g, (_, key) => values[key] ?? '')
+}

@@ -56,3 +56,65 @@
     color: black;
   }
 }
+
+@media print {
+  .dashboard-page:has(.drive-report) {
+    max-width: none;
+    padding: 0;
+  }
+
+  .dashboard-page:has(.drive-report) > :not(.drive-report) {
+    display: none;
+  }
+
+  .drive-report {
+    gap: 0.6rem;
+    color: black;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .drive-report .drive-report-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem;
+    break-inside: avoid;
+  }
+
+  .drive-report .form-panel {
+    padding: 0.6rem;
+    background: white;
+    border-color: #9ca3af;
+    break-inside: avoid;
+  }
+
+  .drive-report .drive-report-bar {
+    background: #1d4ed8;
+  }
+
+  .drive-report svg {
+    max-height: 6rem;
+  }
+
+  .drive-report svg rect {
+    fill: #1d4ed8;
+  }
+
+  .drive-report svg rect.fill-teal-700 {
+    fill: #0f766e;
+  }
+
+  .drive-report .drive-report-table {
+    overflow: visible;
+  }
+
+  .drive-report .drive-report-table table {
+    min-width: 0;
+    table-layout: fixed;
+  }
+
+  .drive-report .drive-report-table tbody th {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
