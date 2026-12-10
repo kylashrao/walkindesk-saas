@@ -5,6 +5,9 @@ import { supabase } from '../lib/supabase'
 import CandidateMessaging from '../components/CandidateMessaging'
 import Modal from '../components/Modal'
 import BulkOutcomeNotification from '../components/BulkOutcomeNotification'
+import CompanyBranding from '../components/CompanyBranding'
+import CompanyLogo from '../components/CompanyLogo'
+import ThemeToggle from '../components/ThemeToggle'
 import DriveReport from '../components/DriveReport'
 
 const stages = {
@@ -255,7 +258,7 @@ function CandidateCard({ candidate, companyId, companyName, jobTitle, reload, se
           <h3 className="break-all text-lg font-bold">{candidate.full_name}</h3>
           <span className="break-all font-mono text-sm">{candidate.token_code}</span>
           {candidate.is_possible_duplicate && (
-            <span className="rounded-md bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-950">Possible duplicate</span>
+            <span className="rounded-md bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-950 dark:bg-amber-950 dark:text-amber-100">Possible duplicate</span>
           )}
         </div>
         <p className="mt-1 text-sm">{jobTitle} · <time dateTime={candidate.created_at}>{new Date(candidate.created_at).toLocaleString()}</time></p>
@@ -390,6 +393,7 @@ function CandidateQueue({ company }) {
   const [selectedIds, setSelectedIds] = useState(() => new Set())
   const [bulkStage, setBulkStage] = useState('')
   const [bulkReason, setBulkReason] = useState('')
+  const [brandingOpen, setBrandingOpen] = useState(false)
   const [modal, setModal] = useState('')
   const [notificationIds, setNotificationIds] = useState(null)
   const [candidateId, setCandidateId] = useState(null)
@@ -526,19 +530,27 @@ function CandidateQueue({ company }) {
   }
 
   return (
-    <main className="dashboard-page mx-auto max-w-6xl px-4 py-8 sm:px-8">
+    <main className="dashboard-page mx-auto max-w-6xl px-4 py-8 sm:px-8 print:bg-white print:text-black">
       <header className="mb-6 flex flex-wrap items-start justify-between gap-4 print:hidden">
-        <div>
-          <p className="font-semibold">{company.name}</p>
-          <h1 className="mt-1 text-3xl font-bold">Dashboard</h1>
+        <div className="flex min-w-0 items-center gap-3">
+          <CompanyLogo logoUrl={company.logo_url} companyName={company.name} />
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <p className="font-semibold break-words">{company.name}</p>
+              <button type="button" className="text-sm underline underline-offset-4" onClick={() => setBrandingOpen(true)}>Company branding</button>
+            </div>
+            <h1 className="mt-1 text-3xl font-bold">Dashboard</h1>
+          </div>
         </div>
         <nav aria-label="Dashboard" className="flex flex-wrap items-center gap-4 text-sm">
           <Link className="underline underline-offset-4" to="/settings">Job Openings &amp; QR Standees</Link>
           <button className="underline underline-offset-4" type="button" disabled={signingOut} onClick={leave}>
             {signingOut ? 'Signing out…' : 'Sign Out'}
           </button>
+          <ThemeToggle />
         </nav>
       </header>
+      {brandingOpen && <CompanyBranding company={company} onClose={() => setBrandingOpen(false)} />}
       {signOutError && <p className="form-error mb-4" role="alert">{signOutError}</p>}
       {error && (
         <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -581,7 +593,7 @@ function CandidateQueue({ company }) {
         </>
       )}
       {queue && mode === 'analytics' && (
-        <DriveReport candidates={jobDrive} companyName={company.name} dateLabel={reportDateLabel}
+        <DriveReport candidates={jobDrive} company={company} dateLabel={reportDateLabel}
           jobLabel={job ? jobTitle(job === 'general' ? null : job) : 'All job openings'}
           timeZone={queue.timeZone} jobTitle={jobTitle} onSilverMedalists={showSilverMedalists} />
       )}

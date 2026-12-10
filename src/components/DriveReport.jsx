@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import CompanyLogo from './CompanyLogo'
 import { percentage, summarizeDrive } from '../utils/driveAnalytics'
 
 const funnelLabels = ['Checked-In', 'Screening', 'In Interview', 'Selected']
@@ -49,7 +50,7 @@ function ArrivalChart({ hours }) {
   )
 }
 
-export default function DriveReport({ candidates, companyName, dateLabel, jobLabel, timeZone, jobTitle, onSilverMedalists }) {
+export default function DriveReport({ candidates, company, dateLabel, jobLabel, timeZone, jobTitle, onSilverMedalists }) {
   const report = useMemo(() => summarizeDrive(candidates, timeZone), [candidates, timeZone])
   const { funnel, waitMinutes, interviewMinutes, noShows, roles, ratings, hours } = report
   const total = funnel[0]
@@ -62,9 +63,12 @@ export default function DriveReport({ candidates, companyName, dateLabel, jobLab
   return (
     <article className="drive-report grid gap-4" aria-labelledby="drive-report-title">
       <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 id="drive-report-title" className="text-2xl font-bold">Analytics &amp; Drive Report</h2>
-          <p className="mt-1 text-sm">{companyName} · {dateLabel} · {jobLabel}{timeZone && ' · ' + timeZone}</p>
+        <div className="flex items-center gap-3">
+          <CompanyLogo logoUrl={company.logo_url} companyName={company.name} />
+          <div>
+            <h2 id="drive-report-title" className="text-2xl font-bold">Analytics &amp; Drive Report</h2>
+            <p className="mt-1 text-sm">{company.name} · {dateLabel} · {jobLabel}{timeZone && ' · ' + timeZone}</p>
+          </div>
         </div>
         <button type="button" className="primary-button print:hidden" onClick={() => window.print()}>Print Drive Report</button>
       </header>

@@ -13,7 +13,7 @@ const Settings = lazy(() => import('./pages/Settings'))
 const CheckIn = lazy(() => import('./pages/CheckIn'))
 const checkInPage = (
   <Suspense fallback={<main className="p-8" role="status">Loading check-in…</main>}>
-    <PublicSiteLayout><CheckIn /></PublicSiteLayout>
+    <PublicSiteLayout showThemeToggle={false}><CheckIn /></PublicSiteLayout>
   </Suspense>
 )
 

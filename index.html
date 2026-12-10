@@ -5,7 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>WalkInDesk</title>
     <meta name="description" content="Use QR check-in to manage candidate arrivals and interviews from a shared HR dashboard." />
-    <meta name="theme-color" content="#090d16" />
+    <meta name="theme-color" content="#f8fafc" />
+    <script>
+      (() => {
+        let theme;
+        try { theme = localStorage.getItem('walkindesk_theme'); } catch {}
+        const dark = theme === 'dark' || (theme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.classList.toggle('dark', dark);
+        document.querySelector('meta[name="theme-color"]').content = dark ? '#020617' : '#f8fafc';
+      })();
+    </script>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
     <link rel="canonical" href="https://www.walkindeskapp.com/" />

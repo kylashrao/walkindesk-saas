@@ -1,5 +1,6 @@
 import { QrCode } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import ThemeToggle from './ThemeToggle'
 
 const footerLinks = [
   { to: '/contact', label: 'Contact' },
@@ -9,7 +10,7 @@ const footerLinks = [
   { to: '/dashboard', label: 'HR Dashboard' },
 ]
 
-export default function PublicSiteLayout({ children }) {
+export default function PublicSiteLayout({ children, showThemeToggle = true }) {
   return (
     <div className="flex min-h-screen flex-col bg-white text-slate-950 dark:bg-slate-950 dark:text-white">
       <header className="border-b border-slate-200 dark:border-slate-800">
@@ -23,6 +24,7 @@ export default function PublicSiteLayout({ children }) {
           <div className="flex items-center gap-5 text-sm font-semibold underline-offset-4">
             <Link to="/contact" className="hover:underline">Contact</Link>
             <Link to="/login" className="hover:underline">HR Login</Link>
+            {showThemeToggle && <ThemeToggle />}
           </div>
         </nav>
       </header>

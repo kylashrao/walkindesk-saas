@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import CompanyBranding from '../components/CompanyBranding'
+import ThemeToggle from '../components/ThemeToggle'
 import QrStandeeCard from '../components/qr/QrStandeeCard'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
@@ -93,12 +95,16 @@ function CompanySettings({ company }) {
   return (
     <main className="mx-auto max-w-6xl px-4 py-8 sm:px-8 print:max-w-none print:p-0">
       <header className="mb-8 print:hidden">
-        <Link className="underline underline-offset-4" to="/dashboard">Dashboard</Link>
+        <div className="flex items-center justify-between gap-3">
+          <Link className="underline underline-offset-4" to="/dashboard">Dashboard</Link>
+          <ThemeToggle />
+        </div>
         <h1 className="mt-3 text-3xl font-bold">Settings</h1>
         <p className="mt-1">{company.name}</p>
       </header>
       <div className="grid items-start gap-8 lg:grid-cols-2 print:block">
         <div className="grid min-w-0 gap-6 print:hidden">
+          <CompanyBranding company={company} />
           <section className="form-panel">
             <h2 className="text-xl font-semibold">Create job opening</h2>
             <form className="mt-4" onSubmit={createJob}>

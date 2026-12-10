@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
+import CompanyLogo from '../components/CompanyLogo'
+import ThemeToggle from '../components/ThemeToggle'
 import { publicSupabase } from '../lib/supabase'
 import { maxResumeSize, parseResume } from '../utils/resumeParser'
 
@@ -18,21 +20,35 @@ function resumeExtension(file) {
 
 function TokenConfirmation({ company, confirmation }) {
   const heading = useRef(null)
+  const [copyFeedback, setCopyFeedback] = useState('')
   useEffect(() => heading.current?.focus(), [])
 
+  async function copyToken() {
+    try {
+      await navigator.clipboard.writeText(confirmation.token)
+      setCopyFeedback('Token copied.')
+    } catch {
+      setCopyFeedback('Could not copy the token. Press and hold the number to select it.')
+    }
+  }
+
   return (
-    <section className="form-panel text-center">
-      <h1 ref={heading} tabIndex={-1} className="text-2xl font-bold">You’re checked in</h1>
-      <p className="mt-2">Show this token to the hiring team when you arrive.</p>
-      <p className="my-6 rounded-xl bg-blue-100 p-4 font-mono text-2xl font-bold text-blue-950 sm:text-4xl">
-        {confirmation.token}
-      </p>
-      <dl className="grid gap-3">
-        <div><dt className="text-sm">Company</dt><dd className="font-semibold">{company.name}</dd></div>
-        <div><dt className="text-sm">Applied for</dt><dd className="font-semibold">{confirmation.role}</dd></div>
+    <section className="form-panel mx-auto max-w-md text-center">
+      <CompanyLogo logoUrl={company.logo_url} companyName={company.name} size="lg" className="mx-auto" />
+      <p className="mt-3 font-semibold">{company.name}</p>
+      <h1 ref={heading} tabIndex={-1} className="mt-1 text-2xl font-bold">Walk-In Pass</h1>
+      <p className="mt-2 text-slate-600 dark:text-slate-300">You’re checked in. Show this screen at the interview desk.</p>
+      <div className="mt-5 rounded-xl bg-blue-50 p-4 text-blue-950 dark:bg-blue-950 dark:text-blue-100">
+        <p className="text-sm font-semibold">Walk-in token</p>
+        <p className="mt-1 select-all break-words font-mono text-[clamp(1.5rem,7vw,2.5rem)] font-bold tracking-tight">{confirmation.token}</p>
+      </div>
+      <button type="button" className="primary-button mt-4 min-h-11" onClick={copyToken}>Copy token</button>
+      <p className="mt-2 text-sm empty:hidden" role="status">{copyFeedback}</p>
+      <dl className="mt-5 grid gap-2 text-sm text-slate-600 dark:text-slate-300">
+        <div><dt className="inline font-semibold">Applied for </dt><dd className="inline">{confirmation.role}</dd></div>
         <div>
-          <dt className="text-sm">Arrival time</dt>
-          <dd><time dateTime={confirmation.arrival}>{new Date(confirmation.arrival).toLocaleString()}</time></dd>
+          <dt className="inline font-semibold">Arrival time </dt>
+          <dd className="inline"><time dateTime={confirmation.arrival}>{new Date(confirmation.arrival).toLocaleString()}</time></dd>
         </div>
       </dl>
     </section>
@@ -191,7 +207,7 @@ function ApplicationForm({ company, jobs, jobSlug }) {
   return (
     <section className="form-panel">
       <header className="mb-6 flex items-center gap-4">
-        {company.logo_url && <img className="size-12 rounded-md object-contain" src={company.logo_url} alt="" />}
+        <CompanyLogo logoUrl={company.logo_url} companyName={company.name} />
         <div>
           <p className="font-semibold">{company.name}{company.city && ` · ${company.city}`}</p>
           <h1 className="mt-1 text-2xl font-bold sm:text-3xl">Walk-in check-in</h1>
@@ -296,6 +312,7 @@ export default function CheckIn() {
 
   return (
     <main className="mx-auto max-w-2xl px-4 py-6 sm:py-12">
+      <header className="mb-3 flex justify-end"><ThemeToggle /></header>
       <CompanyCheckIn key={JSON.stringify([companySlug, jobSlug])} companySlug={companySlug} jobSlug={jobSlug} />
     </main>
   )

@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import CompanyLogoPicker from '../components/CompanyLogoPicker'
+import { saveCompanyLogo } from '../lib/companyBranding'
 import { supabase } from '../lib/supabase'
 import { slugPattern, toSlug } from '../lib/toSlug'
 
-const companyColumns = 'id, name, slug, logo_url, city, is_active, created_at'
+const companyColumns = 'id, name, slug, logo_url, logo_path, city, is_active, created_at'
 
 function CredentialsForm() {
   const { signIn, signUp } = useAuth()
@@ -67,15 +69,41 @@ function CredentialsForm() {
 function CreateCompanyForm({ userId }) {
   const { refreshCompany } = useAuth()
   const [name, setName] = useState('')
+  const [file, setFile] = useState(null)
+  const [workspace, setWorkspace] = useState(null)
   const [customSlug, setCustomSlug] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const slug = customSlug ?? toSlug(name)
 
+  async function createCompany(city) {
+    // An unfinished company remains visible to its creator under the onboarding policy.
+    let { data: company, error } = await supabase.from('companies')
+      .select(companyColumns).eq('slug', slug).maybeSingle()
+    if (error) throw error
+
+    if (!company) {
+      const result = await supabase.from('companies')
+        .insert({ name: name.trim(), city, slug })
+        .select(companyColumns)
+        .single()
+      if (result.error?.code === '23505') {
+        throw new Error('This URL slug is already in use. If you just created the company, retry with the same slug to finish setup.')
+      }
+      if (result.error) throw result.error
+      company = result.data
+    }
+
+    const { error: membershipError } = await supabase.from('company_members')
+      .insert({ company_id: company.id, user_id: userId, role: 'owner' })
+    if (membershipError && membershipError.code !== '23505') throw membershipError
+    return company
+  }
+
   async function submit(event) {
     event.preventDefault()
-    const city = new FormData(event.currentTarget).get('city').trim()
-    if (!name.trim() || !city) {
+    const city = new FormData(event.currentTarget).get('city')?.trim()
+    if (!workspace && (!name.trim() || !city)) {
       setError('Enter a company name and city.')
       return
     }
@@ -83,26 +111,9 @@ function CreateCompanyForm({ userId }) {
     setBusy(true)
     setError('')
     try {
-      // An unfinished company remains visible to its creator under the onboarding policy.
-      let { data: company, error } = await supabase.from('companies')
-        .select(companyColumns).eq('slug', slug).maybeSingle()
-      if (error) throw error
-
-      if (!company) {
-        const result = await supabase.from('companies')
-          .insert({ name: name.trim(), city, slug })
-          .select(companyColumns)
-          .single()
-        if (result.error?.code === '23505') {
-          throw new Error('This URL slug is already in use. If you just created the company, retry with the same slug to finish setup.')
-        }
-        if (result.error) throw result.error
-        company = result.data
-      }
-
-      const { error: membershipError } = await supabase.from('company_members')
-        .insert({ company_id: company.id, user_id: userId, role: 'owner' })
-      if (membershipError && membershipError.code !== '23505') throw membershipError
+      const company = workspace ?? await createCompany(city)
+      setWorkspace(company)
+      if (file) await saveCompanyLogo(company, file)
       await refreshCompany()
     } catch (error) {
       setError(error.message)
@@ -116,14 +127,23 @@ function CreateCompanyForm({ userId }) {
       <h1 className="text-3xl font-bold">Create Your Company</h1>
       <form className="mt-6 grid gap-4" onSubmit={submit}>
         <fieldset disabled={busy} className="grid gap-4">
-          <label>Company name<input value={name} onChange={(event) => setName(event.target.value)} required /></label>
-          <label>City<input name="city" autoComplete="address-level2" required /></label>
-          <label>URL slug
-            <input value={slug} onChange={(event) => setCustomSlug(event.target.value)}
-              pattern={slugPattern} title="Use lowercase letters, numbers, and single hyphens." required />
-          </label>
-          <p className="break-all text-sm">Application path <span className="font-mono">/apply/{slug}</span></p>
-          <button className="primary-button">{busy ? 'Creating company…' : 'Create company'}</button>
+          {!workspace && (
+            <>
+              <label>Company name<input value={name} onChange={(event) => setName(event.target.value)} required /></label>
+              <label>City<input name="city" autoComplete="address-level2" required /></label>
+              <label>URL slug
+                <input value={slug} onChange={(event) => setCustomSlug(event.target.value)}
+                  pattern={slugPattern} title="Use lowercase letters, numbers, and single hyphens." required />
+              </label>
+              <p className="break-all text-sm">Application path <span className="font-mono">/apply/{slug}</span></p>
+            </>
+          )}
+          <CompanyLogoPicker companyName={workspace?.name ?? name} logoUrl={workspace?.logo_url}
+            file={file} onChange={setFile} optional />
+          <button className="primary-button">{busy ? 'Saving company…' : workspace ? 'Finish setup' : 'Create company'}</button>
+          {workspace && <button type="button" className="underline underline-offset-4" onClick={() => refreshCompany()}>
+            Continue to dashboard
+          </button>}
         </fieldset>
         {error && <p className="form-error" role="alert">{error}</p>}
       </form>

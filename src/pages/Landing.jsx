@@ -40,33 +40,33 @@ export default function Landing() {
   return (
     <PublicSiteLayout>
       <main>
-        <section className="bg-slate-950 text-white">
+        <section className="bg-slate-50 text-slate-950 dark:bg-slate-950 dark:text-white">
           <div className="mx-auto grid max-w-6xl items-center gap-10 px-5 py-14 sm:px-8 sm:py-20 lg:grid-cols-[1.15fr_1fr] lg:gap-14">
             <div>
               <h1 className="max-w-2xl text-4xl font-bold leading-[1.08] tracking-tight sm:text-5xl lg:text-6xl">
                 Walk-In Interviews, Open Interviews &amp; Hiring Events
               </h1>
-              <p className="mt-5 max-w-xl text-lg leading-relaxed text-slate-300">
+              <p className="mt-5 max-w-xl text-lg leading-relaxed text-slate-700 dark:text-slate-300">
                 Run walk-in interviews, open interviews, and hiring events with QR check-in and one live queue. Manage arrivals and interviews for stores, restaurants, warehouses, clinics, and local businesses from a shared HR dashboard.
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
-                <Link to="/login" className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-blue-200 px-4 py-3 text-sm font-bold text-slate-950 hover:bg-blue-100 focus-visible:outline-white">
+                <Link to="/login" className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-blue-800 px-4 py-3 text-sm font-bold text-white hover:bg-blue-900 dark:bg-blue-200 dark:text-slate-950 dark:hover:bg-blue-100">
                   HR Login / Get Started <ArrowRight className="size-4" aria-hidden="true" />
                 </Link>
                 <button type="button" onClick={() => setShowDemo(true)}
-                  className="inline-flex min-h-12 items-center gap-2.5 rounded-full border border-slate-500 bg-slate-800/80 py-1.5 pl-1.5 pr-4 text-sm font-bold text-white transition hover:-translate-y-0.5 hover:border-slate-300 hover:bg-slate-700 hover:shadow-lg focus-visible:outline-white">
-                  <span className="grid size-9 place-items-center rounded-xl bg-gradient-to-br from-blue-600 to-slate-900">
+                  className="inline-flex min-h-12 items-center gap-2.5 rounded-full border border-slate-300 bg-white dark:border-slate-500 dark:bg-slate-800/80 py-1.5 pl-1.5 pr-4 text-sm font-bold text-slate-950 transition dark:text-white hover:-translate-y-0.5 hover:bg-slate-100 hover:shadow-lg dark:hover:border-slate-300 dark:hover:bg-slate-700">
+                  <span className="grid size-9 place-items-center rounded-xl bg-gradient-to-br from-blue-600 to-slate-900 text-white">
                     <Play className="size-4 fill-white" aria-hidden="true" />
                   </span>
                   View Demo
                 </button>
-                <Link to="/dashboard" className="inline-flex min-h-12 items-center rounded-lg border border-slate-500 px-4 py-3 text-sm font-semibold hover:bg-slate-800 focus-visible:outline-white">
+                <Link to="/dashboard" className="inline-flex min-h-12 items-center rounded-lg border border-slate-500 px-4 py-3 text-sm font-semibold hover:bg-slate-100 dark:hover:bg-slate-800">
                   Open HR Dashboard
                 </Link>
               </div>
             </div>
 
-            <div className="rounded-2xl border border-slate-700 bg-slate-900 p-5 sm:p-7">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900 sm:p-7">
               <h2 className="text-xl font-bold">How QR check-in works</h2>
               <ol className="mt-2 divide-y divide-slate-700">
                 {workflow.map(({ icon: Icon, title, description }) => (
@@ -76,7 +76,7 @@ export default function Landing() {
                     </span>
                     <div>
                       <h3 className="font-semibold">{title}</h3>
-                      <p className="mt-1 text-sm leading-relaxed text-slate-300">{description}</p>
+                      <p className="mt-1 text-sm leading-relaxed text-slate-700 dark:text-slate-300">{description}</p>
                     </div>
                   </li>
                 ))}

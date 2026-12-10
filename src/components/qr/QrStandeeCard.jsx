@@ -1,4 +1,5 @@
 import { QRCodeSVG } from 'qrcode.react'
+import CompanyLogo from '../CompanyLogo'
 
 const appOrigin = 'https://www.walkindeskapp.com'
 
@@ -8,7 +9,8 @@ export default function QrStandeeCard({ company, job }) {
   const url = `${appOrigin}${path}`
 
   return (
-    <section className="mx-auto w-full max-w-md rounded-2xl border border-slate-300 bg-white p-6 text-center text-slate-950 print:max-w-xl print:break-inside-avoid print:border-0 print:p-8">
+    <section className="qr-standee mx-auto w-full max-w-md rounded-2xl border border-slate-300 bg-white p-6 text-center text-slate-950 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 print:max-w-xl print:break-inside-avoid print:border-0 print:p-8">
+      <CompanyLogo logoUrl={company.logo_url} companyName={company.name} size="lg" className="mx-auto mb-3" />
       <p className="text-lg font-semibold">{company.name}</p>
       <h2 className="mt-2 text-3xl font-bold">{job?.title ?? 'General Walk-In'}</h2>
       <p className="mt-5 text-xl font-semibold">Scan to Apply</p>
@@ -19,7 +21,7 @@ export default function QrStandeeCard({ company, job }) {
         marginSize={4}
         level="M"
         title="QR code for the walk-in application"
-        className="mx-auto my-3 h-auto max-w-full"
+        className="mx-auto my-3 h-auto max-w-full bg-white"
       />
       <p className="text-sm">You can also visit</p>
       <a className="break-all text-sm font-semibold underline underline-offset-4" href={url}>{url}</a>
