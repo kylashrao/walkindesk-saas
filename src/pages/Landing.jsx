@@ -1,5 +1,6 @@
 import { ArrowRight, ClipboardCheck, LayoutList, Play, QrCode, ShieldCheck, Smartphone } from 'lucide-react'
 import { useState } from 'react'
+import { useRegion } from '../context/RegionContext'
 import PricingSection from '../components/PricingSection'
 import DemoVideoModal from '../components/DemoVideoModal'
 import PublicSiteLayout from '../components/PublicSiteLayout'
@@ -37,6 +38,7 @@ const industries = [
 ]
 
 export default function Landing() {
+  const { region } = useRegion()
   const [showDemo, setShowDemo] = useState(false)
   return (
     <PublicSiteLayout>
@@ -51,7 +53,7 @@ export default function Landing() {
                 Run walk-in interviews, open interviews, and hiring events with QR check-in and one live queue. Manage arrivals and interviews for stores, restaurants, warehouses, clinics, and local businesses from a shared HR dashboard.
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
-                <Link to="/login" className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-blue-800 px-4 py-3 text-sm font-bold text-white hover:bg-blue-900 dark:bg-blue-200 dark:text-slate-950 dark:hover:bg-blue-100">
+                <Link to="/login" state={{ region }} className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-blue-800 px-4 py-3 text-sm font-bold text-white hover:bg-blue-900 dark:bg-blue-200 dark:text-slate-950 dark:hover:bg-blue-100">
                   HR Login / Get Started <ArrowRight className="size-4" aria-hidden="true" />
                 </Link>
                 <button type="button" onClick={() => setShowDemo(true)}

@@ -1,9 +1,11 @@
+import { siteLabel, siteLocation } from '../../context/RegionContext'
 import { QRCodeSVG } from 'qrcode.react'
 import CompanyLogo from '../CompanyLogo'
 
 const appOrigin = 'https://www.walkindeskapp.com'
 
 export default function QrStandeeCard({ company, job }) {
+  const region = job?.region ?? company.region
   const companyPath = `/apply/${encodeURIComponent(company.slug)}`
   const path = job ? `${companyPath}/${encodeURIComponent(job.slug)}` : companyPath
   const url = `${appOrigin}${path}`
@@ -13,6 +15,7 @@ export default function QrStandeeCard({ company, job }) {
       <CompanyLogo logoUrl={company.logo_url} companyName={company.name} size="lg" className="mx-auto mb-3" />
       <p className="text-lg font-semibold">{company.name}</p>
       <h2 className="mt-2 text-3xl font-bold">{job?.title ?? 'General Walk-In'}</h2>
+      <p className="mt-2 break-words">{siteLabel(region, siteLocation(company, job, region))}</p>
       <p className="mt-5 text-xl font-semibold">Scan to Apply</p>
       <p className="mt-1">Open your phone’s camera and point it at the QR code.</p>
       <QRCodeSVG

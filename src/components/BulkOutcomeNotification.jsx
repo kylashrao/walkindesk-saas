@@ -1,3 +1,4 @@
+import { formatDate, regions } from '../context/RegionContext'
 import { useEffect, useRef, useState } from 'react'
 import Modal from './Modal'
 import { supabase } from '../lib/supabase'
@@ -24,7 +25,7 @@ export default function BulkOutcomeNotification({ candidates, companyId, jobTitl
     (channel !== 'sms' || candidate.sms_consent === true))
   const queue = eligible.map((candidate) => ({
     candidate,
-    phone: normalizePhone(candidate.phone),
+    phone: normalizePhone(candidate.phone, regions[candidate.region].dial),
     message: renderOutcomeMessage(templateText, {
       name: candidate.full_name,
       role: jobTitle(candidate.job_opening_id),
@@ -174,7 +175,7 @@ export default function BulkOutcomeNotification({ candidates, companyId, jobTitl
               {sendError?.id === candidate.id && <p className="form-error" role="alert">{sendError.text}</p>}
               {!record && candidate.last_notified_at && (
                 <p className="text-sm">Last marked Sent · {outcomeTemplates[candidate.last_notification_type]?.label} · {' '}
-                  <time dateTime={candidate.last_notified_at}>{new Date(candidate.last_notified_at).toLocaleString()}</time>
+                  <time dateTime={candidate.last_notified_at}>{formatDate(candidate.last_notified_at, candidate.region, candidate.timeZone)}</time>
                 </p>
               )}
             </li>

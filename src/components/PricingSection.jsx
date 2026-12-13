@@ -1,3 +1,4 @@
+import { currencyFor, formatPrice, RegionSelect, useRegion } from '../context/RegionContext'
 import { Check } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -6,22 +7,22 @@ import { supabase } from '../lib/supabase'
 
 const plans = [
   {
-    tier: 'starter', name: 'Starter', US: '$0', IN: '₹0',
+    tier: 'starter', name: 'Starter', USD: 0, INR: 0,
     description: 'For a single front desk or store testing walk-in hiring.',
     features: ['1 active QR code', 'Up to 25 check-ins/month', 'Live queue & digital arrival tokens', 'Single location'],
   },
   {
-    tier: 'event_pass', name: 'Event Pass', US: '$49', IN: '₹1,499', period: ' one-time',
+    tier: 'event_pass', name: 'Event Pass', USD: 49, INR: 1499, period: ' one-time',
     description: 'For job fairs, career days, and seasonal hiring drives.',
     features: ['Unlimited check-ins for 7 days', 'Unlimited staff logins', 'ATS-ready CSV export', 'SMS status updates'],
   },
   {
-    tier: 'growth', name: 'Growth', US: '$79', IN: '₹2,499', period: '/mo',
+    tier: 'growth', name: 'Growth', USD: 79, INR: 2499, period: '/mo',
     description: 'For busy restaurants, clinics, and single-site operations.',
     features: ['Up to 5 active job QR codes', '500 check-ins/month', 'Custom pre-screening questions', 'Full ATS CSV export'],
   },
   {
-    tier: 'multi_site', name: 'Multi-Site', US: '$199', IN: '₹6,999', period: '/mo',
+    tier: 'multi_site', name: 'Multi-Site', USD: 199, INR: 6999, period: '/mo',
     description: 'For multi-unit franchises, 3PL warehouses, and staffing agencies.',
     features: ['Multiple branch dashboards', 'Unlimited check-ins', 'Custom branding & screening questions', 'Priority support'],
   },
@@ -66,8 +67,7 @@ export function TrialButton({ tier, region }) {
 
 export default function PricingSection() {
   const location = useLocation()
-  const [region, setRegion] = useState(() =>
-    Intl.DateTimeFormat().resolvedOptions().timeZone === 'Asia/Kolkata' ? 'IN' : 'US')
+  const { region, setRegion } = useRegion()
   useEffect(() => {
     if (location.hash === '#pricing') document.getElementById('pricing')?.scrollIntoView({ behavior: 'smooth' })
   }, [location])
@@ -77,18 +77,18 @@ export default function PricingSection() {
       <div className="mx-auto max-w-6xl">
         <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
           <h2 className="text-3xl font-bold">Pricing</h2>
-          <div className="flex rounded-full border border-slate-400 p-1" role="group" aria-label="Currency">
-            {Object.entries({ US: 'USD ($)', IN: 'INR (₹)' }).map(([value, label]) => (
-              <button key={value} aria-pressed={region === value} onClick={() => setRegion(value)}
-                className="rounded-full px-4 py-2 text-sm font-semibold aria-pressed:bg-blue-800 aria-pressed:text-white">{label}</button>
-            ))}
+          <div className="flex flex-wrap items-end gap-3 text-sm">
+            <RegionSelect value={region} onChange={(event) => setRegion(event.target.value)} />
+            <span className="rounded-full border border-slate-400 px-4 py-2 font-semibold" role="status">
+              {currencyFor(region) === 'INR' ? 'INR (₹)' : 'USD ($)'}
+            </span>
           </div>
         </div>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {plans.map((plan) => (
             <article key={plan.tier} className="flex flex-col gap-5 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-[#0d1526]">
               <h3 className="text-xl font-semibold">{plan.name}</h3>
-              <p><strong className="text-3xl">{plan[region]}</strong>{plan.period}</p>
+              <p><strong className="text-3xl">{formatPrice(plan, region)}</strong>{plan.period}</p>
               <p className="text-sm text-slate-700 dark:text-slate-300">{plan.description}</p>
               <ul className="grid flex-1 content-start gap-3 text-sm">
                 {plan.features.map((feature) => <li key={feature} className="flex gap-2">

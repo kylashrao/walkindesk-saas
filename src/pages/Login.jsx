@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { RegionSelect, useRegion, validRegion } from '../context/RegionContext'
 import { TrialButton } from '../components/PricingSection'
 import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
@@ -67,7 +68,8 @@ function CredentialsForm() {
   )
 }
 
-function CreateCompanyForm({ userId }) {
+function CreateCompanyForm({ userId, initialRegion }) {
+  const [region, setRegion] = useState(initialRegion)
   const { refreshCompany } = useAuth()
   const [name, setName] = useState('')
   const [file, setFile] = useState(null)
@@ -85,7 +87,7 @@ function CreateCompanyForm({ userId }) {
 
     if (!company) {
       const result = await supabase.from('companies')
-        .insert({ name: name.trim(), city, slug })
+        .insert({ name: name.trim(), city, slug, region })
         .select(companyColumns)
         .single()
       if (result.error?.code === '23505') {
@@ -131,6 +133,7 @@ function CreateCompanyForm({ userId }) {
           {!workspace && (
             <>
               <label>Company name<input value={name} onChange={(event) => setName(event.target.value)} required /></label>
+              <RegionSelect value={region} onChange={(event) => setRegion(event.target.value)} />
               <label>City<input name="city" autoComplete="address-level2" required /></label>
               <label>URL slug
                 <input value={slug} onChange={(event) => setCustomSlug(event.target.value)}
@@ -156,11 +159,13 @@ export default function Login() {
   const { user, company, loading, error, refreshCompany } = useAuth()
 
   const { state } = useLocation()
+  const { region } = useRegion()
+  const selectedRegion = validRegion(state?.region) ?? region
   const plan = state?.tier?.replaceAll('_', ' ')
   if (user && company && plan) return (
     <main className="form-panel mx-auto my-12 grid max-w-md gap-4">
-      <h1 className="text-xl font-bold">Start {plan} for {company.name} ({state.region})</h1>
-      <TrialButton tier={state.tier} region={state.region} />
+      <h1 className="text-xl font-bold">Start {plan} for {company.name} ({selectedRegion})</h1>
+      <TrialButton tier={state.tier} region={selectedRegion} />
       <a href="/dashboard" className="underline">Continue without changing plans</a>
     </main>
   )
@@ -169,13 +174,13 @@ export default function Login() {
   return (
     <main className="grid min-h-[70dvh] place-items-center px-4 py-10">
       <section className="form-panel w-full max-w-md">
-        {plan && <p className="mb-3 font-semibold capitalize">Selected plan · {plan} ({state.region})</p>}
+        {plan && <p className="mb-3 font-semibold capitalize">Selected plan · {plan} ({selectedRegion})</p>}
         {loading ? <p role="status">Loading your account…</p> : user && error ? (
           <>
             <p className="form-error" role="alert">Could not load your company. {error.message}</p>
             <button type="button" className="primary-button mt-4" onClick={() => refreshCompany()}>Retry</button>
           </>
-        ) : user ? <CreateCompanyForm key={user.id} userId={user.id} /> : <CredentialsForm />}
+        ) : user ? <CreateCompanyForm initialRegion={selectedRegion} key={user.id} userId={user.id} /> : <CredentialsForm />}
       </section>
     </main>
   )

@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase'
 
 const AuthContext = createContext(null)
 const membershipColumns = 'id, company_id, user_id, role, created_at'
-const companyColumns = 'id, name, slug, logo_url, logo_path, city, is_active, created_at, plan_tier, plan_status, event_pass_expires_at, billing_region'
+const companyColumns = 'id, name, slug, logo_url, logo_path, city, is_active, created_at, plan_tier, plan_status, event_pass_expires_at, billing_region, region'
 
 function requireAuth() {
   if (!supabase) {
@@ -117,11 +117,11 @@ export function AuthProvider({ children }) {
     return () => request.current?.abort()
   }, [refreshCompany])
 
-  function updateCompanyBranding(companyId, branding) {
+  function updateCompany(companyId, changes) {
     if (sessionRevision.current !== auth.revision) return
     setTenant((current) => {
       if (current?.userId !== userId || current.company?.id !== companyId) return current
-      return { ...current, company: { ...current.company, ...branding } }
+      return { ...current, company: { ...current.company, ...changes } }
     })
   }
 
@@ -133,7 +133,8 @@ export function AuthProvider({ children }) {
       signUp,
       signOut,
       refreshCompany,
-      updateCompanyBranding,
+      updateCompanyBranding: updateCompany,
+      updateCompany,
       user,
       session: auth.session,
       company: currentTenant?.company ?? null,

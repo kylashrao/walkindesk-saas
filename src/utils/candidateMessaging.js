@@ -19,7 +19,8 @@ export function normalizePhone(value, countryCode = '91') {
   let digits = input.replace(/\D/g, '')
   const international = input.startsWith('+') || digits.startsWith('00')
   digits = digits.replace(/^0+/, '')
-  if (!international && !(digits.startsWith(countryCode) && digits.length === countryCode.length + 10)) {
+  const localLength = countryCode === '61' ? 9 : 10
+  if (!international && !(digits.startsWith(countryCode) && digits.length === countryCode.length + localLength)) {
     digits = countryCode + digits
   }
   return /^[1-9]\d{7,14}$/.test(digits) ? '+' + digits : ''

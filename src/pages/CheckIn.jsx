@@ -1,3 +1,4 @@
+import { formatDate, regions, RegionSelect, siteLabel, siteLocation, useRegion } from '../context/RegionContext'
 import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import CompanyLogo from '../components/CompanyLogo'
@@ -5,8 +6,8 @@ import ThemeToggle from '../components/ThemeToggle'
 import { publicSupabase } from '../lib/supabase'
 import { maxResumeSize, parseResume } from '../utils/resumeParser'
 
-const companyColumns = 'id, name, slug, logo_url, city, is_active'
-const jobColumns = 'id, title, slug, department, location, is_active, custom_questions'
+const companyColumns = 'id, name, slug, logo_url, city, region, is_active'
+const jobColumns = 'id, title, slug, department, location, region, is_active, custom_questions'
 const resumeTypes = {
   pdf: 'application/pdf',
   txt: 'text/plain',
@@ -45,10 +46,11 @@ function TokenConfirmation({ company, confirmation }) {
       <button type="button" className="primary-button mt-4 min-h-11" onClick={copyToken}>Copy token</button>
       <p className="mt-2 text-sm empty:hidden" role="status">{copyFeedback}</p>
       <dl className="mt-5 grid gap-2 text-sm text-slate-600 dark:text-slate-300">
+        <div><dt className="inline font-semibold">Location </dt><dd className="inline">{confirmation.site}</dd></div>
         <div><dt className="inline font-semibold">Applied for </dt><dd className="inline">{confirmation.role}</dd></div>
         <div>
           <dt className="inline font-semibold">Arrival time </dt>
-          <dd className="inline"><time dateTime={confirmation.arrival}>{new Date(confirmation.arrival).toLocaleString()}</time></dd>
+          <dd className="inline"><time dateTime={confirmation.arrival}>{formatDate(confirmation.arrival, confirmation.region)}</time></dd>
         </div>
       </dl>
     </section>
@@ -59,6 +61,11 @@ function ApplicationForm({ company, jobs, jobSlug }) {
   const initialJob = jobs.find((job) => job.slug === jobSlug)
   const [jobId, setJobId] = useState(initialJob?.id ?? '')
   const job = jobs.find((item) => item.id === jobId)
+  const { queryRegion } = useRegion()
+  const [selectedRegion, setSelectedRegion] = useState(null)
+  const region = job?.region ?? selectedRegion ?? queryRegion ?? company.region
+  const site = siteLabel(region, siteLocation(company, job, region))
+  const orderedJobs = [...jobs].sort((a, b) => Number(b.region === region) - Number(a.region === region))
   const questions = job?.custom_questions ?? []
   const [confirmation, setConfirmation] = useState(null)
   const [error, setError] = useState('')
@@ -162,6 +169,7 @@ function ApplicationForm({ company, jobs, jobSlug }) {
       const arrival = new Date().toISOString()
       const candidate = {
         company_id: company.id,
+        region,
         job_opening_id: jobId || null,
         full_name: fullName,
         phone,
@@ -189,7 +197,9 @@ function ApplicationForm({ company, jobs, jobSlug }) {
           setConfirmation({
             token,
             arrival,
-            role: jobs.find((job) => job.id === jobId)?.title ?? 'General Walk-In',
+            site,
+            region,
+            role: job?.title ?? 'General Walk-In',
           })
           return
         }
@@ -216,7 +226,7 @@ function ApplicationForm({ company, jobs, jobSlug }) {
       <header className="mb-6 flex items-center gap-4">
         <CompanyLogo logoUrl={company.logo_url} companyName={company.name} />
         <div>
-          <p className="font-semibold">{company.name}{company.city && ` · ${company.city}`}</p>
+          <p className="font-semibold">{company.name} · {site}</p>
           <h1 className="mt-1 text-2xl font-bold sm:text-3xl">Walk-in check-in</h1>
         </div>
       </header>
@@ -230,19 +240,26 @@ function ApplicationForm({ company, jobs, jobSlug }) {
         if (parsing) editedDuringParse.current.add(name)
       }}>
         <fieldset disabled={busy} className="grid min-w-0 gap-4">
-          <label>Full name<input name="full_name" autoComplete="name" required /></label>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label>Phone<input name="phone" type="tel" autoComplete="tel" required /></label>
-            <label>Email<input name="email" type="email" autoComplete="email" required /></label>
-          </div>
+          <RegionSelect value={region} onChange={(event) => {
+            setSelectedRegion(event.target.value)
+            setJobId('')
+          }} />
           {jobs.length > 0 && (
             <label>Job opening
-              <select name="job_opening_id" value={jobId} onChange={(event) => setJobId(event.target.value)}>
+              <select name="job_opening_id" value={jobId} onChange={(event) => {
+                setSelectedRegion(region)
+                setJobId(event.target.value)
+              }}>
                 <option value="">General Walk-In</option>
-                {jobs.map((job) => <option key={job.id} value={job.id}>{[job.title, job.location].filter(Boolean).join(' · ')}</option>)}
+                {orderedJobs.map((job) => <option key={job.id} value={job.id}>{job.title} · {siteLabel(job.region, job.location)}</option>)}
               </select>
             </label>
           )}
+          <label>Full name<input name="full_name" autoComplete="name" required /></label>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label>Phone<input name="phone" placeholder={regions[region].phone} type="tel" autoComplete="tel" required /></label>
+            <label>Email<input name="email" type="email" autoComplete="email" required /></label>
+          </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <label>Total experience (years)<input name="total_experience_yrs" type="number" min="0" step="any" inputMode="decimal" /></label>
             <label>Notice period (days)<input name="notice_period_days" type="number" min="0" step="1" inputMode="numeric" /></label>
@@ -267,13 +284,16 @@ function ApplicationForm({ company, jobs, jobSlug }) {
           </label>
           <p id="resume-help" className="-mt-3 text-sm">PDF, DOC, DOCX, or TXT, up to 5 MB.</p>
           <p className="text-sm empty:hidden" role="status">{parsing ? 'Parsing resume…' : parseNotice}</p>
-          <label className="flex items-start gap-3">
+          <label key={'privacy-' + region} className="flex items-start gap-3">
             <input name="consent_accepted" type="checkbox" required className="size-5 shrink-0 accent-blue-700" />
-            <span>I agree that {company.name} may process my contact details, application information, and resume to manage this walk-in interview and follow up about my application.</span>
+            <span>I agree that {company.name} may process my contact details, application information, and resume to manage this walk-in interview and follow up about my application.{' '}
+              {region === 'US' ? 'Ask the hiring team how your information is used and shared.' :
+                'Contact the hiring team to ask about access, corrections or withdrawing consent.'}</span>
           </label>
-          <label className="flex items-start gap-3">
+          <label key={'sms-' + region} className="flex items-start gap-3">
             <input name="sms_consent" type="checkbox" className="size-5 shrink-0 accent-blue-700" />
-            I agree to receive SMS status updates regarding my walk-in interview
+            <span>I agree to receive SMS status updates from {company.name} about my walk-in interview.
+              {' '}{regions[region].sms} SMS is optional. Ask the hiring team to stop messages at any time.</span>
           </label>
           <button className="primary-button" disabled={parsing}>{busy ? 'Checking in…' : 'Check in'}</button>
         </fieldset>

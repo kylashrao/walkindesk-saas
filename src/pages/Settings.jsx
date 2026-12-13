@@ -1,3 +1,4 @@
+import { RegionSelect, siteLabel } from '../context/RegionContext'
 import ScreeningEditor, { prepareQuestions, ScreeningFields } from '../components/ScreeningEditor'
 import { hasPremium } from '../components/PricingSection'
 import { useEffect, useState } from 'react'
@@ -9,9 +10,38 @@ import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import { slugPattern, toSlug } from '../lib/toSlug'
 
-const jobColumns = 'id, title, slug, department, location, is_active, custom_questions'
+const jobColumns = 'id, title, slug, department, location, region, is_active, custom_questions'
+
+function SiteEditor({ job, company, busy, onSave }) {
+  const [status, setStatus] = useState('')
+  async function submit(event) {
+    event.preventDefault()
+    const fields = new FormData(event.currentTarget)
+    const changes = { region: fields.get('region') }
+    if (job) changes.location = fields.get('location').trim() || null
+    setStatus('Saving…')
+    const saved = await onSave(changes)
+    setStatus(saved ? 'Saved.' : 'Could not save. Please try again.')
+  }
+
+  return (
+    <form className="w-full" onSubmit={submit} onChange={() => setStatus('')}>
+      <fieldset className="grid gap-3 sm:grid-cols-2" disabled={busy}>
+        {job && <label>Location<input name="location" defaultValue={job.location ?? ''} /></label>}
+        <RegionSelect label={job ? 'Region' : 'Default company region'} name="region"
+          defaultValue={job?.region ?? company.region} />
+        <button className="primary-button self-end justify-self-start" type="submit">
+          {job ? 'Save location and region' : 'Save default region'}
+        </button>
+        <p className="self-center text-sm empty:hidden" role="status">{status}</p>
+      </fieldset>
+    </form>
+  )
+}
 
 function CompanySettings({ company }) {
+  const { updateCompany } = useAuth()
+  const [newRegion, setNewRegion] = useState(null)
   const [jobs, setJobs] = useState(null)
   const [newQuestions, setNewQuestions] = useState([])
   const [questionError, setQuestionError] = useState('')
@@ -62,6 +92,19 @@ function CompanySettings({ company }) {
     }
   }
 
+  async function saveRegion(changes) {
+    setBusy(true)
+    try {
+      const { data, error } = await supabase.from('companies').update(changes)
+        .eq('id', company.id).select('region').single()
+      if (error) return false
+      updateCompany(company.id, data)
+      return true
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function createJob(event) {
     event.preventDefault()
     const form = event.currentTarget
@@ -78,6 +121,7 @@ function CompanySettings({ company }) {
       company_id: company.id,
       title: title.trim(),
       custom_questions: questions,
+      region: newRegion ?? company.region,
       slug,
       department: fields.get('department').trim() || null,
       location: fields.get('location').trim() || null,
@@ -85,6 +129,7 @@ function CompanySettings({ company }) {
 
     if (job) {
       form.reset()
+      setNewRegion(null)
       setNewQuestions([])
       setQuestionError('')
       setTitle('')
@@ -121,6 +166,10 @@ function CompanySettings({ company }) {
         <div className="grid min-w-0 gap-6 print:hidden">
           <CompanyBranding company={company} />
           <section className="form-panel">
+            <SiteEditor company={company} busy={busy} onSave={saveRegion} />
+            <p className="mt-2 text-sm">Applies to new openings and general walk-ins. Existing openings keep their region.</p>
+          </section>
+          <section className="form-panel">
             <h2 className="text-xl font-semibold">Create job opening</h2>
             <form className="mt-4" onSubmit={createJob}>
               <fieldset className="grid gap-4" disabled={!jobs || busy}>
@@ -131,6 +180,7 @@ function CompanySettings({ company }) {
                 </label>
                 <label>Department<input name="department" /></label>
                 <label>Location<input name="location" /></label>
+                <RegionSelect value={newRegion ?? company.region} onChange={(event) => setNewRegion(event.target.value)} />
                 {canScreen ? (
                   <ScreeningFields items={newQuestions} setItems={(next) => {
                     setQuestionError('')
@@ -152,13 +202,14 @@ function CompanySettings({ company }) {
                 <li key={job.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                   <div className="min-w-0 break-words">
                     <p className="font-semibold">{job.title}</p>
-                    <p className="text-sm">{[job.is_active ? 'Active' : 'Inactive', job.department, job.location].filter(Boolean).join(' · ')}</p>
+                    <p className="text-sm">{[job.is_active ? 'Active' : 'Inactive', job.department, siteLabel(job.region, job.location)].filter(Boolean).join(' · ')}</p>
                   </div>
                   <button type="button" className="underline underline-offset-4" disabled={busy}
                     aria-label={`${job.is_active ? 'Deactivate' : 'Activate'} ${job.title}`}
                     onClick={() => toggleJob(job)}>
                     {job.is_active ? 'Deactivate' : 'Activate'}
                   </button>
+                  <SiteEditor job={job} busy={busy} onSave={(changes) => updateJob(job, changes)} />
                   {canScreen ? (
                     <ScreeningEditor job={job} busy={busy}
                       onSave={(questions) => updateJob(job, { custom_questions: questions })} />
@@ -174,7 +225,7 @@ function CompanySettings({ company }) {
           <label className="mb-5 block print:hidden">QR standee
             <select value={selectedJob?.id ?? ''} onChange={(event) => setSelectedJobId(event.target.value)}>
               <option value="">General Walk-In</option>
-              {activeJobs.map((job) => <option key={job.id} value={job.id}>{job.title}</option>)}
+              {activeJobs.map((job) => <option key={job.id} value={job.id}>{job.title} · {siteLabel(job.region, job.location)}</option>)}
             </select>
           </label>
           <QrStandeeCard company={company} job={selectedJob} />

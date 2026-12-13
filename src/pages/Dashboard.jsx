@@ -1,3 +1,4 @@
+import { formatDate, regions, RegionSelect, siteLabel } from '../context/RegionContext'
 import { hasPremium } from '../components/PricingSection'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -31,7 +32,7 @@ const secondaryButton = 'rounded-lg border border-slate-500 px-3 py-2 text-sm fo
 
 const candidateColumns = [
   'id', 'job_opening_id', 'token_code', 'full_name', 'phone', 'email', 'created_at',
-  'check_in_date', 'is_possible_duplicate', 'stage', 'rating', 'hr_notes', 'resume_path',
+  'region', 'check_in_location', 'check_in_date', 'is_possible_duplicate', 'stage', 'rating', 'hr_notes', 'resume_path',
   'disposition_reason', 'screening_at', 'in_interview_at', 'completed_at',
   'is_locked_overage', 'sms_consent', 'screening_answers',
   'last_notified_at', 'last_notification_type',
@@ -76,7 +77,7 @@ function useCandidateQueue(companyId) {
             readAll(() => supabase.from('candidates').select(candidateColumns)
               .eq('company_id', companyId).order('created_at', { ascending: false })
               .order('id', { ascending: false }).abortSignal(signal)),
-            readAll(() => supabase.from('job_openings').select('id, title, location')
+            readAll(() => supabase.from('job_openings').select('id, title, location, region')
               .eq('company_id', companyId).order('title').order('id').abortSignal(signal)),
             supabase.from('companies').select('time_zone').eq('id', companyId).single().abortSignal(signal),
           ])
@@ -149,19 +150,18 @@ function exportCandidates(candidates, jobTitle) {
   downloadCsv(rows, 'walkindesk-candidates.csv')
 }
 
-function exportAts(candidates, jobs, company, jobTitle) {
+function exportAts(candidates, jobTitle) {
   const labels = [...new Set(candidates.flatMap((candidate) => Object.keys(candidate.screening_answers)))]
-  const locations = new Map(jobs.map((job) => [job.id, job.location]))
   const rows = [['Token/ID', 'First Name', 'Last Name', 'Email', 'Phone', 'Branch/Location',
-    'Drive', 'Role', 'Stage', 'Rating', 'Notes', 'SMS Opt-In', 'Check-In Timestamp', ...labels]]
+    'Drive', 'Role', 'Stage', 'Rating', 'Notes', 'SMS Opt-In', 'Check-In Timestamp', 'Region', ...labels]]
   for (const candidate of candidates) {
     const [first, ...last] = candidate.full_name.trim().split(/\s+/)
     const answers = candidate.screening_answers
     rows.push([
       candidate.token_code, first, last.join(' '), candidate.email, candidate.phone,
-      locations.get(candidate.job_opening_id) || company.city, candidate.checkInDate,
+      candidate.check_in_location, candidate.checkInDate,
       jobTitle(candidate.job_opening_id), stages[candidate.stage], candidate.rating, candidate.hr_notes,
-      candidate.sms_consent ? 'Yes' : 'No', candidate.created_at,
+      candidate.sms_consent ? 'Yes' : 'No', candidate.created_at, regions[candidate.region].name,
       ...labels.map((label) => Object.hasOwn(answers, label) ? answers[label] : ''),
     ])
   }
@@ -286,7 +286,7 @@ function CandidateCard({ candidate, companyId, companyName, jobTitle, reload, se
             <span className="rounded-md bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-950 dark:bg-amber-950 dark:text-amber-100">Possible duplicate</span>
           )}
         </div>
-        <p className="mt-1 text-sm">{jobTitle} · <time dateTime={candidate.created_at}>{new Date(candidate.created_at).toLocaleString()}</time></p>
+        <p className="mt-1 text-sm">{jobTitle} · {candidate.site} · <time dateTime={candidate.created_at}>{candidate.arrival}</time></p>
         {candidate.is_locked_overage && <p className="font-semibold">Phone, email and resume locked</p>}
         <span className="text-sm">{candidate.sms_consent ? 'SMS opted in' : 'No SMS opt-in'}</span>
         <p className="mt-1 break-all text-sm">{[candidate.phone, candidate.email].filter(Boolean).join(' · ')}</p>
@@ -397,12 +397,12 @@ function CompactTable({ candidates, jobTitle, selectionFor, openCandidate }) {
               <th scope="row" className="px-3 py-2 font-medium">
                 <button className="text-left underline underline-offset-4" type="button"
                   onClick={() => openCandidate(candidate.id)}>{candidate.full_name}</button>
-                <span className="block text-xs">{candidate.token_code} · {new Date(candidate.created_at).toLocaleTimeString()}</span>
+                <span className="block text-xs">{candidate.token_code}</span>
                 {candidate.is_locked_overage && <span className="block text-xs">Contact locked</span>}
                 {candidate.is_possible_duplicate && <span className="block text-xs">Possible duplicate</span>}
               </th>
-              <td className="px-3 py-2">{jobTitle(candidate.job_opening_id)}</td>
-              <td className="whitespace-nowrap px-3 py-2">{candidate.checkInDate}</td>
+              <td className="px-3 py-2">{jobTitle(candidate.job_opening_id)}<span className="block text-xs">{candidate.site}</span></td>
+              <td className="whitespace-nowrap px-3 py-2">{candidate.arrival}</td>
               <td className="whitespace-nowrap px-3 py-2">{stages[candidate.stage]}</td>
               <td className="whitespace-nowrap px-3 py-2">{candidate.rating == null ? 'Unrated' : candidate.rating + ' / 5'}</td>
               <td className="px-3 py-2">{candidate.disposition_reason || '—'}</td>
@@ -435,6 +435,8 @@ function CandidateQueue({ company }) {
   const [wrapError, setWrapError] = useState('')
   const [search, setSearch] = useState('')
   const [stage, setStage] = useState('')
+  const [region, setRegion] = useState('')
+  const dateRegion = region || company.region
   const [job, setJob] = useState('')
   const [signingOut, setSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState('')
@@ -450,6 +452,9 @@ function CandidateQueue({ company }) {
   const today = queue ? calendarDate(now, queue.timeZone) : ''
   const datedCandidates = useMemo(() => queue?.candidates.map((candidate) => ({
     ...candidate,
+    site: siteLabel(candidate.region, candidate.check_in_location),
+    arrival: formatDate(candidate.created_at, candidate.region, queue.timeZone),
+    timeZone: queue.timeZone,
     checkInDate: candidate.check_in_date ?? calendarDate(new Date(candidate.created_at), queue.timeZone),
   })) ?? [], [queue])
   const activeDateFilter = dateFilter || (datedCandidates.some((candidate) => candidate.checkInDate === today) ? 'today' : 'all')
@@ -458,7 +463,7 @@ function CandidateQueue({ company }) {
     if (queue) setDateFilter((current) => current || activeDateFilter)
   }, [queue, activeDateFilter])
 
-  const dateLabel = activeDateFilter === 'custom' ? customDate : datePresets[activeDateFilter]
+  const dateLabel = activeDateFilter === 'custom' && customDate ? formatDate(customDate, dateRegion) : datePresets[activeDateFilter]
   const dates = {
     today: [today, today],
     yesterday: today && [offsetDate(today, -1), offsetDate(today, -1)],
@@ -466,12 +471,14 @@ function CandidateQueue({ company }) {
     custom: [customDate, customDate],
   }
   const [startDate, endDate] = dates[activeDateFilter] || []
-  const drive = useMemo(() => startDate ? datedCandidates.filter(({ checkInDate }) =>
-    checkInDate >= startDate && checkInDate <= endDate) : datedCandidates, [datedCandidates, startDate, endDate])
+  const drive = useMemo(() => datedCandidates.filter((candidate) =>
+    (!region || candidate.region === region) &&
+    (!startDate || (candidate.checkInDate >= startDate && candidate.checkInDate <= endDate))),
+  [datedCandidates, startDate, endDate, region])
   const jobDrive = useMemo(() => job ? drive.filter((candidate) =>
     (candidate.job_opening_id ?? 'general') === job) : drive, [drive, job])
   const reportDateLabel = startDate && activeDateFilter !== 'custom'
-    ? dateLabel + ' (' + (startDate === endDate ? startDate : startDate + ' to ' + endDate) + ')'
+    ? dateLabel + ' (' + (startDate === endDate ? formatDate(startDate, dateRegion) : formatDate(startDate, dateRegion) + ' to ' + formatDate(endDate, dateRegion)) + ')'
     : dateLabel
   const filtered = jobDrive.filter((candidate) =>
     (!stage || candidate.stage === stage) &&
@@ -617,18 +624,19 @@ function CandidateQueue({ company }) {
                   }} />
               </label>
             </div>
+            <RegionSelect all value={region} onChange={(event) => changeFilter(setRegion, event.target.value)} />
             <label>Job opening
               <select value={job} onChange={(event) => changeFilter(setJob, event.target.value)}>
                 <option value="">All job openings</option>
                 <option value="general">General Walk-In</option>
-                {jobs.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
+                {jobs.map(({ id, title, region, location }) => <option key={id} value={id}>{title} · {siteLabel(region, location)}</option>)}
               </select>
             </label>
           </div>
         </>
       )}
       {queue && mode === 'analytics' && (
-        <DriveReport candidates={jobDrive} company={company} dateLabel={reportDateLabel}
+        <DriveReport candidates={jobDrive} company={company} dateLabel={region ? reportDateLabel + ' · ' + regions[region].name : reportDateLabel}
           jobLabel={job ? jobTitle(job === 'general' ? null : job) : 'All job openings'}
           timeZone={queue.timeZone} jobTitle={jobTitle} onSilverMedalists={showSilverMedalists} />
       )}
@@ -650,7 +658,7 @@ function CandidateQueue({ company }) {
               <div className="flex flex-wrap gap-2">
                 <button className={secondaryButton} type="button" disabled={!filtered.length && hasPremium(company)}
                   onClick={() => hasPremium(company)
-                    ? exportAts(selected.length ? selected : filtered, jobs, company, jobTitle)
+                    ? exportAts(selected.length ? selected : filtered, jobTitle)
                     : setModal('upgrade')}>Export ATS CSV</button>
                 {selected.length === 0 && <button className={secondaryButton} type="button" onClick={openWrapUp}>Close Today's Drive</button>}
                 <button className="primary-button" type="button" disabled={!filtered.length}

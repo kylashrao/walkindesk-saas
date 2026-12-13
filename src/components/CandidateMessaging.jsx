@@ -1,3 +1,4 @@
+import { regions } from '../context/RegionContext'
 import { useState } from 'react'
 import Modal from './Modal'
 import { candidateMessageLinks, messageTemplates, normalizePhone, renderMessage } from '../utils/candidateMessaging'
@@ -53,7 +54,7 @@ function Composer({ phone, values, onClose }) {
 
 export default function CandidateMessaging({ candidate, companyName, jobTitle, status }) {
   const [composing, setComposing] = useState(false)
-  const phone = normalizePhone(candidate.phone)
+  const phone = normalizePhone(candidate.phone, regions[candidate.region].dial)
   if (!candidate.phone?.trim()) return null
   if (!phone) return <p className="text-sm">This phone number can’t be used for messaging.</p>
 
