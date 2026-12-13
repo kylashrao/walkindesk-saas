@@ -22,6 +22,7 @@ export default function PublicSiteLayout({ children, showThemeToggle = true }) {
             WalkInDesk
           </Link>
           <div className="flex items-center gap-5 text-sm font-semibold underline-offset-4">
+            <Link to="/#pricing" className="hover:underline">Pricing</Link>
             <Link to="/contact" className="hover:underline">Contact</Link>
             <Link to="/login" className="hover:underline">HR Login</Link>
             {showThemeToggle && <ThemeToggle />}

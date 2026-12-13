@@ -1,3 +1,4 @@
+import { hasPremium } from '../components/PricingSection'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
@@ -32,6 +33,7 @@ const candidateColumns = [
   'id', 'job_opening_id', 'token_code', 'full_name', 'phone', 'email', 'created_at',
   'check_in_date', 'is_possible_duplicate', 'stage', 'rating', 'hr_notes', 'resume_path',
   'disposition_reason', 'screening_at', 'in_interview_at', 'completed_at',
+  'is_locked_overage', 'sms_consent', 'screening_answers',
   'last_notified_at', 'last_notification_type',
   'total_experience_yrs', 'current_ctc', 'expected_ctc', 'notice_period_days', 'skills', 'resume_text_preview',
 ].join(', ')
@@ -74,7 +76,7 @@ function useCandidateQueue(companyId) {
             readAll(() => supabase.from('candidates').select(candidateColumns)
               .eq('company_id', companyId).order('created_at', { ascending: false })
               .order('id', { ascending: false }).abortSignal(signal)),
-            readAll(() => supabase.from('job_openings').select('id, title')
+            readAll(() => supabase.from('job_openings').select('id, title, location')
               .eq('company_id', companyId).order('title').order('id').abortSignal(signal)),
             supabase.from('companies').select('time_zone').eq('id', companyId).single().abortSignal(signal),
           ])
@@ -125,7 +127,7 @@ function offsetDate(date, days) {
 }
 
 function csvCell(value) {
-  let text = String(value ?? '')
+  let text = String(value ?? '').replaceAll('\0', '')
   // Spreadsheet apps can execute formulas in CSV cells, including quoted cells.
   if (/^\s*[=+@-]|^[\t\r\n]/u.test(text)) text = "'" + text
   return '"' + text.replaceAll('"', '""') + '"'
@@ -144,11 +146,34 @@ function exportCandidates(candidates, jobTitle) {
       candidate.disposition_reason, candidate.screening_at, candidate.in_interview_at, candidate.completed_at,
     ])
   }
+  downloadCsv(rows, 'walkindesk-candidates.csv')
+}
+
+function exportAts(candidates, jobs, company, jobTitle) {
+  const labels = [...new Set(candidates.flatMap((candidate) => Object.keys(candidate.screening_answers)))]
+  const locations = new Map(jobs.map((job) => [job.id, job.location]))
+  const rows = [['Token/ID', 'First Name', 'Last Name', 'Email', 'Phone', 'Branch/Location',
+    'Drive', 'Role', 'Stage', 'Rating', 'Notes', 'SMS Opt-In', 'Check-In Timestamp', ...labels]]
+  for (const candidate of candidates) {
+    const [first, ...last] = candidate.full_name.trim().split(/\s+/)
+    const answers = candidate.screening_answers
+    rows.push([
+      candidate.token_code, first, last.join(' '), candidate.email, candidate.phone,
+      locations.get(candidate.job_opening_id) || company.city, candidate.checkInDate,
+      jobTitle(candidate.job_opening_id), stages[candidate.stage], candidate.rating, candidate.hr_notes,
+      candidate.sms_consent ? 'Yes' : 'No', candidate.created_at,
+      ...labels.map((label) => Object.hasOwn(answers, label) ? answers[label] : ''),
+    ])
+  }
+  downloadCsv(rows, 'walkindesk-ats.csv')
+}
+
+function downloadCsv(rows, filename) {
   const csv = rows.map((row) => row.map(csvCell).join(',')).join('\r\n')
   const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }))
   const link = document.createElement('a')
   link.href = url
-  link.download = 'walkindesk-candidates.csv'
+  link.download = filename
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
@@ -262,6 +287,8 @@ function CandidateCard({ candidate, companyId, companyName, jobTitle, reload, se
           )}
         </div>
         <p className="mt-1 text-sm">{jobTitle} · <time dateTime={candidate.created_at}>{new Date(candidate.created_at).toLocaleString()}</time></p>
+        {candidate.is_locked_overage && <p className="font-semibold">Phone, email and resume locked</p>}
+        <span className="text-sm">{candidate.sms_consent ? 'SMS opted in' : 'No SMS opt-in'}</span>
         <p className="mt-1 break-all text-sm">{[candidate.phone, candidate.email].filter(Boolean).join(' · ')}</p>
       </header>
 
@@ -279,6 +306,10 @@ function CandidateCard({ candidate, companyId, companyName, jobTitle, reload, se
             <div><dt className="font-semibold">Email</dt><dd className="break-all">{candidate.email || 'Unavailable'}</dd></div>
             <div><dt className="font-semibold">Experience (years)</dt><dd>{candidate.total_experience_yrs ?? 'Unavailable'}</dd></div>
             <div><dt className="font-semibold">Skills</dt><dd className="break-words">{candidate.skills?.join(', ') || 'Unavailable'}</dd></div>
+            {Object.entries(candidate.screening_answers).map(([label, answer]) => (
+              <div className="break-words" key={label}><dt className="font-semibold">{label}</dt>
+                <dd>{typeof answer === 'boolean' ? (answer ? 'Yes' : 'No') : String(answer || '—')}</dd></div>
+            ))}
           </dl>
           <CandidateMessaging {...messagingProps} />
           {candidate.resume_text_preview && (
@@ -366,6 +397,8 @@ function CompactTable({ candidates, jobTitle, selectionFor, openCandidate }) {
               <th scope="row" className="px-3 py-2 font-medium">
                 <button className="text-left underline underline-offset-4" type="button"
                   onClick={() => openCandidate(candidate.id)}>{candidate.full_name}</button>
+                <span className="block text-xs">{candidate.token_code} · {new Date(candidate.created_at).toLocaleTimeString()}</span>
+                {candidate.is_locked_overage && <span className="block text-xs">Contact locked</span>}
                 {candidate.is_possible_duplicate && <span className="block text-xs">Possible duplicate</span>}
               </th>
               <td className="px-3 py-2">{jobTitle(candidate.job_opening_id)}</td>
@@ -446,6 +479,7 @@ function CandidateQueue({ company }) {
     (!term || [candidate.full_name, candidate.phone, candidate.email, candidate.token_code]
       .some((field) => field?.toLowerCase().includes(term))))
 
+  const lockedCount = jobDrive.filter((candidate) => candidate.is_locked_overage).length
   const selected = filtered.filter((candidate) => selectedIds.has(candidate.id))
   const waiting = filtered.filter(({ stage }) => stage === 'checked_in' || stage === 'screening')
   const allSelected = filtered.length > 0 && selected.length === filtered.length
@@ -543,6 +577,7 @@ function CandidateQueue({ company }) {
           </div>
         </div>
         <nav aria-label="Dashboard" className="flex flex-wrap items-center gap-4 text-sm">
+          <Link className="underline underline-offset-4" to="/#pricing">Pricing</Link>
           <Link className="underline underline-offset-4" to="/settings">Job Openings &amp; QR Standees</Link>
           <button className="underline underline-offset-4" type="button" disabled={signingOut} onClick={leave}>
             {signingOut ? 'Signing out…' : 'Sign Out'}
@@ -599,6 +634,12 @@ function CandidateQueue({ company }) {
       )}
       {queue && mode === 'live' && (
         <>
+          {lockedCount > 0 && (
+            <p className="mb-5 rounded-xl bg-amber-100 p-4 text-amber-950 dark:bg-amber-950 dark:text-amber-100" role="status">
+              {lockedCount} walk-in candidates checked in beyond your {company.plan_tier === 'growth' && hasPremium(company) ? 'Growth' : 'Starter'} limit.{' '}
+              <Link className="underline" to="/#pricing">Start a free Event Pass or Growth trial to unlock their contact details.</Link>
+            </p>
+          )}
           <CandidateSummary candidates={drive} dateLabel={dateLabel} />
           <section className="mt-8" aria-labelledby="candidates-title">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -607,6 +648,10 @@ function CandidateQueue({ company }) {
                 <p className="text-sm" role="status">{live ? 'Live updates connected' : 'Live updates disconnected'}</p>
               </div>
               <div className="flex flex-wrap gap-2">
+                <button className={secondaryButton} type="button" disabled={!filtered.length && hasPremium(company)}
+                  onClick={() => hasPremium(company)
+                    ? exportAts(selected.length ? selected : filtered, jobs, company, jobTitle)
+                    : setModal('upgrade')}>Export ATS CSV</button>
                 {selected.length === 0 && <button className={secondaryButton} type="button" onClick={openWrapUp}>Close Today's Drive</button>}
                 <button className="primary-button" type="button" disabled={!filtered.length}
                   onClick={() => selected.length ? setModal('csv') : exportCandidates(filtered, jobTitle)}>Download CSV</button>
@@ -686,6 +731,12 @@ function CandidateQueue({ company }) {
           {notificationIds && (
             <BulkOutcomeNotification candidates={datedCandidates.filter(({ id }) => notificationIds.has(id))}
               companyId={company.id} jobTitle={jobTitle} reload={reload} onClose={() => setNotificationIds(null)} />
+          )}
+          {modal === 'upgrade' && (
+            <Modal title="Unlock ATS export" onClose={() => setModal('')}>
+              <p>Start a free Event Pass, Growth or Multi-Site trial to export ATS CSV files.</p>
+              <Link className="underline" to="/#pricing">View pricing</Link>
+            </Modal>
           )}
           {modal === 'csv' && (
             <Modal title="Download CSV" onClose={() => setModal('')}>

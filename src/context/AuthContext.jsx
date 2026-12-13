@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase'
 
 const AuthContext = createContext(null)
 const membershipColumns = 'id, company_id, user_id, role, created_at'
-const companyColumns = 'id, name, slug, logo_url, logo_path, city, is_active, created_at'
+const companyColumns = 'id, name, slug, logo_url, logo_path, city, is_active, created_at, plan_tier, plan_status, event_pass_expires_at, billing_region'
 
 function requireAuth() {
   if (!supabase) {

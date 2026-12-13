@@ -1,3 +1,5 @@
+import ScreeningEditor from '../components/ScreeningEditor'
+import { hasPremium } from '../components/PricingSection'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import CompanyBranding from '../components/CompanyBranding'
@@ -7,7 +9,7 @@ import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import { slugPattern, toSlug } from '../lib/toSlug'
 
-const jobColumns = 'id, title, slug, department, location, is_active'
+const jobColumns = 'id, title, slug, department, location, is_active, custom_questions'
 
 function CompanySettings({ company }) {
   const [jobs, setJobs] = useState(null)
@@ -97,6 +99,7 @@ function CompanySettings({ company }) {
       <header className="mb-8 print:hidden">
         <div className="flex items-center justify-between gap-3">
           <Link className="underline underline-offset-4" to="/dashboard">Dashboard</Link>
+          <Link className="underline" to="/#pricing">Pricing</Link>
           <ThemeToggle />
         </div>
         <h1 className="mt-3 text-3xl font-bold">Settings</h1>
@@ -149,6 +152,12 @@ function CompanySettings({ company }) {
               {activeJobs.map((job) => <option key={job.id} value={job.id}>{job.title}</option>)}
             </select>
           </label>
+          {selectedJob && (hasPremium(company) ? (
+            <ScreeningEditor key={selectedJob.id} job={selectedJob} busy={busy}
+              onSave={(questions) => saveJob(supabase.from('job_openings')
+                .update({ custom_questions: questions }).eq('company_id', company.id).eq('id', selectedJob.id),
+              (jobs, updated) => jobs.map((item) => item.id === updated.id ? updated : item))} />
+          ) : <Link className="mb-4 block underline print:hidden" to="/#pricing">Start a trial to add pre-screening questions</Link>)}
           <QrStandeeCard company={company} job={selectedJob} />
         </div>
       </div>

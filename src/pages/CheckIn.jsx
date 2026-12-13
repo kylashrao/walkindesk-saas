@@ -6,7 +6,7 @@ import { publicSupabase } from '../lib/supabase'
 import { maxResumeSize, parseResume } from '../utils/resumeParser'
 
 const companyColumns = 'id, name, slug, logo_url, city, is_active'
-const jobColumns = 'id, title, slug, department, location, is_active'
+const jobColumns = 'id, title, slug, department, location, is_active, custom_questions'
 const resumeTypes = {
   pdf: 'application/pdf',
   txt: 'text/plain',
@@ -58,6 +58,8 @@ function TokenConfirmation({ company, confirmation }) {
 function ApplicationForm({ company, jobs, jobSlug }) {
   const initialJob = jobs.find((job) => job.slug === jobSlug)
   const [jobId, setJobId] = useState(initialJob?.id ?? '')
+  const job = jobs.find((item) => item.id === jobId)
+  const questions = job?.custom_questions ?? []
   const [confirmation, setConfirmation] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -172,12 +174,17 @@ function ApplicationForm({ company, jobs, jobSlug }) {
         resume_path: resume.name ? uploadedResume.current : null,
         ...(preview.current && { resume_text_preview: preview.current }),
         consent_accepted: consent,
-        consent_timestamp: arrival,
+        sms_consent: fields.has('sms_consent'),
+        screening_answers: Object.fromEntries(questions.map(({ label, type }, index) => {
+          const value = fields.get('answer-' + index)
+          return [label, type === 'boolean' && value ? value === 'Yes' : value]
+        })),
       }
 
       for (let attempt = 0; attempt < 3; attempt += 1) {
-        const token = `WI-${Math.floor(10_000_000 + Math.random() * 90_000_000)}`
-        const { error } = await publicSupabase.from('candidates').insert({ ...candidate, token_code: token })
+        const { data: token, error } = await publicSupabase.rpc('public_check_in', {
+          p_company_slug: company.slug, p_job_slug: job?.slug ?? null, p_candidate: candidate,
+        })
         if (!error) {
           setConfirmation({
             token,
@@ -242,6 +249,17 @@ function ApplicationForm({ company, jobs, jobSlug }) {
             <label>Current CTC<input name="current_ctc" type="number" min="0" step="any" inputMode="decimal" /></label>
             <label>Expected CTC<input name="expected_ctc" type="number" min="0" step="any" inputMode="decimal" /></label>
           </div>
+          {questions.map(({ label, type, options }, index) => (
+            <label key={jobId + label}>{label}
+              {type === 'short-text' ? <input name={'answer-' + index} maxLength={250} /> : (
+                <select name={'answer-' + index}>
+                  <option value="">Choose an answer</option>
+                  {(type === 'boolean' ? ['Yes', 'No'] : options).map((option) =>
+                    <option key={option}>{option}</option>)}
+                </select>
+              )}
+            </label>
+          ))}
           <label>Skills (comma-separated)<input name="skills" /></label>
           <label>Resume (optional)
             <input name="resume" type="file" accept=".pdf,.doc,.docx,.txt" aria-describedby="resume-help"
@@ -252,6 +270,10 @@ function ApplicationForm({ company, jobs, jobSlug }) {
           <label className="flex items-start gap-3">
             <input name="consent_accepted" type="checkbox" required className="size-5 shrink-0 accent-blue-700" />
             <span>I agree that {company.name} may process my contact details, application information, and resume to manage this walk-in interview and follow up about my application.</span>
+          </label>
+          <label className="flex items-start gap-3">
+            <input name="sms_consent" type="checkbox" className="size-5 shrink-0 accent-blue-700" />
+            I agree to receive SMS status updates regarding my walk-in interview
           </label>
           <button className="primary-button" disabled={parsing}>{busy ? 'Checking in…' : 'Check in'}</button>
         </fieldset>

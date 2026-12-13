@@ -20,7 +20,9 @@ export default function BulkOutcomeNotification({ candidates, companyId, jobTitl
   const pending = useRef(false)
 
   const templateText = template === 'custom' ? customMessage : outcomeTemplates[template].text
-  const queue = candidates.map((candidate) => ({
+  const eligible = candidates.filter((candidate) => !candidate.is_locked_overage &&
+    (channel !== 'sms' || candidate.sms_consent === true))
+  const queue = eligible.map((candidate) => ({
     candidate,
     phone: normalizePhone(candidate.phone),
     message: renderOutcomeMessage(templateText, {
@@ -107,11 +109,18 @@ export default function BulkOutcomeNotification({ candidates, companyId, jobTitl
           </select>
         </label>
         <label>Channel
-          <select value={channel} onChange={(event) => setChannel(event.target.value)}>
+          <select value={channel} onChange={(event) => {
+            setChannel(event.target.value)
+            setManualCopy('')
+            setCopyFeedback('')
+          }}>
             {Object.entries(channels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </label>
       </div>
+      {eligible.length < candidates.length && <p role="status">
+        Skipped {candidates.length - eligible.length} candidates with locked details{channel === 'sms' && ' or no SMS opt-in'}.
+      </p>}
       {template === 'custom' && (
         <label>Custom message
           <textarea className="text-field" rows={4} value={customMessage} maxLength={1500}
@@ -142,6 +151,7 @@ export default function BulkOutcomeNotification({ candidates, companyId, jobTitl
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
                   <h3 className="break-words font-semibold">{candidate.full_name}</h3>
+                  <span className="rounded border px-2 py-1 text-xs font-semibold">{candidate.sms_consent ? 'SMS opted in' : 'No SMS opt-in'}</span>
                   <p className="break-all text-sm">{phone || candidate.phone || 'No phone'} · {candidate.token_code}</p>
                 </div>
                 {record?.sent ? (

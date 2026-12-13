@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Navigate } from 'react-router-dom'
+import { TrialButton } from '../components/PricingSection'
+import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import CompanyLogoPicker from '../components/CompanyLogoPicker'
 import { saveCompanyLogo } from '../lib/companyBranding'
@@ -154,11 +155,21 @@ function CreateCompanyForm({ userId }) {
 export default function Login() {
   const { user, company, loading, error, refreshCompany } = useAuth()
 
+  const { state } = useLocation()
+  const plan = state?.tier?.replaceAll('_', ' ')
+  if (user && company && plan) return (
+    <main className="form-panel mx-auto my-12 grid max-w-md gap-4">
+      <h1 className="text-xl font-bold">Start {plan} for {company.name} ({state.region})</h1>
+      <TrialButton tier={state.tier} region={state.region} />
+      <a href="/dashboard" className="underline">Continue without changing plans</a>
+    </main>
+  )
   if (user && company) return <Navigate to="/dashboard" replace />
 
   return (
     <main className="grid min-h-[70dvh] place-items-center px-4 py-10">
       <section className="form-panel w-full max-w-md">
+        {plan && <p className="mb-3 font-semibold capitalize">Selected plan · {plan} ({state.region})</p>}
         {loading ? <p role="status">Loading your account…</p> : user && error ? (
           <>
             <p className="form-error" role="alert">Could not load your company. {error.message}</p>

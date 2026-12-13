@@ -1,5 +1,6 @@
 import { ArrowRight, ClipboardCheck, LayoutList, Play, QrCode, ShieldCheck, Smartphone } from 'lucide-react'
 import { useState } from 'react'
+import PricingSection from '../components/PricingSection'
 import DemoVideoModal from '../components/DemoVideoModal'
 import PublicSiteLayout from '../components/PublicSiteLayout'
 import { Link } from 'react-router-dom'
@@ -123,6 +124,7 @@ export default function Landing() {
             </dl>
           </section>
         </div>
+        <PricingSection />
       </main>
       {showDemo && <DemoVideoModal onClose={() => setShowDemo(false)} />}
     </PublicSiteLayout>
