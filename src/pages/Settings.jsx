@@ -1,4 +1,4 @@
-import ScreeningEditor from '../components/ScreeningEditor'
+import ScreeningEditor, { prepareQuestions, ScreeningFields } from '../components/ScreeningEditor'
 import { hasPremium } from '../components/PricingSection'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -13,6 +13,9 @@ const jobColumns = 'id, title, slug, department, location, is_active, custom_que
 
 function CompanySettings({ company }) {
   const [jobs, setJobs] = useState(null)
+  const [newQuestions, setNewQuestions] = useState([])
+  const [questionError, setQuestionError] = useState('')
+  const canScreen = hasPremium(company)
   const [title, setTitle] = useState('')
   const [customSlug, setCustomSlug] = useState(null)
   const [selectedJobId, setSelectedJobId] = useState('')
@@ -68,9 +71,13 @@ function CompanySettings({ company }) {
       return
     }
 
+    const { questions, error } = prepareQuestions(canScreen ? newQuestions : [])
+    if (error) return setQuestionError(error)
+
     const job = await saveJob(supabase.from('job_openings').insert({
       company_id: company.id,
       title: title.trim(),
+      custom_questions: questions,
       slug,
       department: fields.get('department').trim() || null,
       location: fields.get('location').trim() || null,
@@ -78,17 +85,22 @@ function CompanySettings({ company }) {
 
     if (job) {
       form.reset()
+      setNewQuestions([])
+      setQuestionError('')
       setTitle('')
       setCustomSlug(null)
     }
   }
 
-  async function toggleJob(job) {
-    const updated = await saveJob(supabase.from('job_openings')
-      .update({ is_active: !job.is_active })
+  function updateJob(job, changes) {
+    return saveJob(supabase.from('job_openings')
+      .update(changes)
       .eq('company_id', company.id).eq('id', job.id),
     (jobs, updated) => jobs.map((item) => item.id === updated.id ? updated : item))
+  }
 
+  async function toggleJob(job) {
+    const updated = await updateJob(job, { is_active: !job.is_active })
     if (updated && !updated.is_active) {
       setSelectedJobId((current) => current === updated.id ? '' : current)
     }
@@ -119,6 +131,13 @@ function CompanySettings({ company }) {
                 </label>
                 <label>Department<input name="department" /></label>
                 <label>Location<input name="location" /></label>
+                {canScreen ? (
+                  <ScreeningFields items={newQuestions} setItems={(next) => {
+                    setQuestionError('')
+                    setNewQuestions(next)
+                  }} />
+                ) : <Link className="underline" to="/#pricing">Start a trial to add pre-screening questions</Link>}
+                {questionError && <p className="form-error" role="alert">{questionError}</p>}
                 <button className="primary-button">Create job opening</button>
               </fieldset>
             </form>
@@ -140,6 +159,12 @@ function CompanySettings({ company }) {
                     onClick={() => toggleJob(job)}>
                     {job.is_active ? 'Deactivate' : 'Activate'}
                   </button>
+                  {canScreen ? (
+                    <ScreeningEditor job={job} busy={busy}
+                      onSave={(questions) => updateJob(job, { custom_questions: questions })} />
+                  ) : (
+                    <Link className="w-full text-sm underline" to="/#pricing">Start a trial to edit pre-screening questions</Link>
+                  )}
                 </li>
               ))}
             </ul>
@@ -152,12 +177,6 @@ function CompanySettings({ company }) {
               {activeJobs.map((job) => <option key={job.id} value={job.id}>{job.title}</option>)}
             </select>
           </label>
-          {selectedJob && (hasPremium(company) ? (
-            <ScreeningEditor key={selectedJob.id} job={selectedJob} busy={busy}
-              onSave={(questions) => saveJob(supabase.from('job_openings')
-                .update({ custom_questions: questions }).eq('company_id', company.id).eq('id', selectedJob.id),
-              (jobs, updated) => jobs.map((item) => item.id === updated.id ? updated : item))} />
-          ) : <Link className="mb-4 block underline print:hidden" to="/#pricing">Start a trial to add pre-screening questions</Link>)}
           <QrStandeeCard company={company} job={selectedJob} />
         </div>
       </div>
